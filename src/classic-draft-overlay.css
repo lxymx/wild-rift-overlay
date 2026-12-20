@@ -1,0 +1,303 @@
+/* Classic (Legacy) draft overlay */
+
+body.overlay-view .classic-draft {
+  background: transparent;
+}
+
+.classic-draft {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+}
+
+.classic-canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1920px;
+  height: 1080px;
+  background: transparent;
+  transform-origin: bottom center;
+  transform: scale(min(calc(100vw / 1920px), calc(100vh / 1080px)));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.classic-ban-strip {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0 6px;
+  gap: 0;
+}
+
+.classic-bans {
+  display: flex;
+  gap: 6px;
+}
+
+.classic-bans.blue {
+  justify-content: flex-start;
+}
+
+.classic-bans.red {
+  justify-content: flex-end;
+}
+
+.classic-ban {
+  width: 74px;
+  height: 74px;
+  background: #1a1a1e;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.classic-ban img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.classic-ban-slash {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 40px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.classic-bar {
+  display: flex;
+  width: 1920px;
+  height: 260px;
+  background: #050507;
+  border-radius: 0;
+}
+
+.classic-picks {
+  display: flex;
+  flex-direction: row;
+  gap: 0;
+  flex: 1;
+}
+
+.classic-pick {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  background: #0e1014;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.classic-pick.filled .classic-pick-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.classic-pick-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 18px;
+  background: #0e1014;
+}
+
+.classic-role-icon {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.classic-pick-name {
+  position: relative;
+  z-index: 2;
+  padding: 8px 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.classic-pick.active {
+  box-shadow: inset 0 0 0 2px #0ac8b9;
+}
+
+.classic-pick-stats {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.classic-pct {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1;
+}
+
+.classic-stat-label {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.classic-champ-name {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.classic-center {
+  position: relative;
+  width: 360px;
+  height: 100%;
+  background: #0a0c12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  overflow: hidden;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.classic-center-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.classic-center-pips {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.classic-pip-group {
+  display: flex;
+  gap: 6px;
+}
+
+.classic-pip {
+  width: 26px;
+  height: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+}
+
+.classic-pip.blue.won {
+  background: #0ac8b9;
+  border-color: #0ac8b9;
+}
+
+.classic-pip.red.won {
+  background: #e06a63;
+  border-color: #e06a63;
+}
+
+.classic-center-logos {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.classic-logo-slot {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.classic-logo-slot img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.classic-vs {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.06em;
+}
+
+.classic-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 18px;
+  color: #0ac8b9;
+  z-index: 3;
+}
+
+.classic-arrow.blue {
+  left: 12px;
+}
+
+.classic-arrow.red {
+  right: 12px;
+}
+
+.classic-center-tags {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.classic-tag {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.classic-draft.is-hidden {
+  display: none;
+}

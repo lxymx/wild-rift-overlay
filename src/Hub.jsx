@@ -1,0 +1,1849 @@
+import { useState, useEffect, useRef } from "react";
+import {
+  DRAGON_TYPES,
+  DRAFT_SEQUENCE,
+  championKey,
+  clockText,
+  draftStepMs,
+  dragonOf,
+  emptySlots,
+  gameMs,
+  newTournamentId,
+  objectiveStatus,
+  spawnTimeMs,
+  parseClock,
+  pickSlotOfStep,
+} from "../shared/state.js";
+import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
+import { SlotIcon } from "./SlotIcon.jsx";
+import { ModeSelect, TournamentSetup } from "./TournamentSetup.jsx";
+import { useLiveState } from "./useLiveState.js";
+import { useNow } from "./useNow.js";
+
+const DRAFT_PATH = "/overlay/draft";
+const GAME_PATH = "/overlay/game";
+const BRACKET_PATH = "/overlay/bracket";
+
+function openWindow(path) {
+  const name = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+  window.open(path, name, "width=1600,height=900");
+}
+
+// Bracket overlay links: one page for each chosen stage.
+const BRACKET_STAGES = [
+  ["playIns", "Play-ins"],
+  ["group", "Group stage"],
+  ["swiss", "Swiss stage"],
+  ["playoffs", "Playoffs"],
+];
+
+// Champion stats, counted automatically: picks and bans when a slot is locked,
+// and wins and losses when a team gets a game in the series score.
+function addChampCount(s, name, field, delta) {
+  const key = championKey(name);
+  if (!key) return;
+  if (!s.championStats) s.championStats = {};
+  const cur = s.championStats[key] || { picks: 0, bans: 0, wins: 0, losses: 0 };
+  cur[field] = Math.max(0, (cur[field] || 0) + delta);
+  s.championStats[key] = cur;
+}
+
+function countSlotLock(s, kind, slot, locked) {
+  if (!slot.name) return;
+  addChampCount(s, slot.name, kind === "picks" ? "picks" : "bans", locked ? 1 : -1);
+}
+
+// Credit a game win to the winner's picked champions and a loss to the other side.
+function creditResult(s, winnerSide, delta) {
+  for (const side of ["blue", "red"]) {
+    const field = side === winnerSide ? "wins" : "losses";
+    for (const slot of s.teams[side].picks) {
+      if (slot.name) addChampCount(s, slot.name, field, delta);
+    }
+  }
+}
+
+// Clear the draft and series score when the tournament changes.
+function resetDraftState(s) {
+  for (const side of ["blue", "red"]) {
+    for (const kind of ["picks", "bans"]) {
+      for (const slot of s.teams[side][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+    }
+    s.teams[side].name = side === "blue" ? "BLUE" : "RED";
+    s.teams[side].coach = "";
+    s.teams[side].logo = "";
+    s.teams[side].picks = emptySlots();
+    s.teams[side].bans = emptySlots();
+  }
+  s.score = { blue: 0, red: 0, bestOf: 5 };
+  s.draft.step = 0;
+  s.isDraftLocked = false;
+  s.timer.running = false;
+  const ms = draftStepMs(0, s.timer);
+  s.timer.durationMs = ms;
+  s.timer.remainingMs = ms;
+  s.timer.endsAt = null;
+}
+
+// Save the active tournament, with its own champion stats, into the archive.
+function archiveActive(s) {
+  if (!s.tournament || s.tournament.mode !== "tournament") return;
+  if (!s.tournament.id) s.tournament.id = newTournamentId();
+  const entry = { ...structuredClone(s.tournament), championStats: structuredClone(s.championStats || {}) };
+  const list = Array.isArray(s.tournaments) ? s.tournaments : [];
+  s.tournaments = [...list.filter((item) => item.id !== entry.id), entry].slice(-50);
+}
+
+// Go back to a previous tournament, with its own setup and champion stats.
+function openTournamentEntry(s, id) {
+  archiveActive(s);
+  const entry = (s.tournaments || []).find((item) => item.id === id);
+  if (!entry) return s;
+  const { championStats, ...rest } = structuredClone(entry);
+  s.tournament = { ...rest, mode: "tournament" };
+  s.championStats = championStats || {};
+  if (s.tournament.name) s.meta.event = s.tournament.name.slice(0, 40);
+  resetDraftState(s);
+  return s;
+}
+
+export default function App() {
+  const { state, update, connected } = useLiveState();
+
+  if (!state) return <div className="hub-loading">Connecting to hub server…</div>;
+
+  const tournament = state.tournament || {};
+  if (!tournament.mode) {
+    return <ModeSelect state={state} update={update} onOpen={(id) => update((s) => openTournamentEntry(s, id))} />;
+  }
+  if (tournament.mode === "tournament" && !tournament.setupDone) {
+    return <TournamentSetup state={state} update={update} />;
+  }
+  return <HubPage state={state} update={update} connected={connected} />;
+}
+
+function HubPage({ state, update, connected }) {
+  const [tab, setTabState] = useState("overview");
+  const [matchFlow, setMatchFlow] = useState(null);
+  const t = state.tournament || {};
+  const prevLocked = useRef(state.isDraftLocked);
+  useEffect(() => {
+    if (state.isDraftLocked && !prevLocked.current) {
+      openTab("game");
+    }
+    prevLocked.current = state.isDraftLocked;
+  }, [state.isDraftLocked]);
+
+  function openTab(next) {
+    setMatchFlow(null);
+    setTabState(next);
+  }
+  function backToLeagues() {
+    update((s) => {
+      s.tournament.mode = "";
+      return s;
+    });
+  }
+
+  function editSetup() {
+    update((s) => {
+      s.tournament.setupDone = false;
+      return s;
+    });
+  }
+
+  function deleteTournament() {
+    update((s) => {
+      const id = s.tournament.id;
+      s.tournaments = (s.tournaments || []).filter((item) => item.id !== id);
+      s.tournament.mode = "";
+      return s;
+    });
+  }
+
+  function loadMatch(match) {
+    update((s) => {
+      for (const side of ["blue", "red"]) {
+        for (const kind of ["picks", "bans"]) {
+          for (const slot of s.teams[side][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+        }
+      }
+      for (let i = 0; i < s.score.blue; i++) creditResult(s, "blue", -1);
+      for (let i = 0; i < s.score.red; i++) creditResult(s, "red", -1);
+      const setupTeam = (side, index) => {
+        const team = s.tournament.teams[index];
+        const picks = emptySlots();
+        const players = team?.players || [];
+        picks.forEach((slot, i) => {
+          slot.player = (players[i] || "").slice(0, 16);
+        });
+        s.teams[side].name = (team?.name || (side === "blue" ? "BLUE" : "RED")).slice(0, 20);
+        s.teams[side].coach = (team?.coach || "").slice(0, 24);
+        s.teams[side].logo = team?.logo || s.tournament.logo || "";
+        if (team?.color) s.teams[side].banColor = team.color;
+        s.teams[side].picks = picks;
+        s.teams[side].bans = emptySlots();
+      };
+      setupTeam("blue", match.teamA);
+      setupTeam("red", match.teamB);
+      s.score.blue = 0;
+      s.score.red = 0;
+      s.score.bestOf = match.bestOf;
+      s.isDraftLocked = false;
+      s.draft.step = 0;
+      s.timer.running = false;
+      const ms = draftStepMs(0, s.timer);
+      s.timer.durationMs = ms;
+      s.timer.remainingMs = ms;
+      s.timer.endsAt = null;
+      s.tournament.currentMatchId = match.id;
+      const idx = (s.tournament.schedule || []).findIndex((m) => m.id === match.id);
+      s.seriesNumber = idx >= 0 ? idx + 1 : (s.seriesNumber || 1);
+      s.gameNumber = 1;
+      return s;
+    });
+  }
+
+  const tabs = [
+    { key: "overview", label: "Overview" },
+    { key: "bracket", label: "Bracket" },
+    { key: "draft", label: "Draft Control" },
+    { key: "game", label: "In-Game HUD" },
+    { key: "postgame", label: "Post-Game" },
+    { key: "overlays", label: "Overlays" },
+    { key: "settings", label: "Settings" },
+  ];
+
+  const stages = [
+    ["playIns", "Play-ins"],
+    ["group", "Group stage"],
+    ["swiss", "Swiss stage"],
+    ["playoffs", "Playoffs"],
+  ]
+    .filter(([key]) => t.stages?.[key]?.on)
+    .map(([key]) => key === "playIns" ? "Play-ins" : key === "group" ? "Group stage" : key === "swiss" ? "Swiss stage" : "Playoffs");
+
+  const formatLine = `${t.teamCount || 0} teams${stages.length ? " · " + stages.join(" · ") : ""}`;
+
+  const isTestMode = new URLSearchParams(window.location.search).get("mode") === "test" || state.tournament?.mode === "test";
+  return (
+    <div className="dash">
+      {isTestMode && (
+        <div style={{ background: "#7f1d1d", color: "#fff", padding: "8px 12px", fontSize: 12, fontWeight: 700 }}>
+          TEST MODE — Sandbox (Changes will not affect official tournaments)
+          <button className="btn small ghost" style={{ marginLeft: 12 }} onClick={() => {
+            fetch("/api/state?mode=test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) }).then(() => window.location.reload());
+          }}>Reset Test Data</button>
+        </div>
+      )}
+      <aside className="dash-sidebar">
+        <div className="dash-brand">WILD RIFT</div>
+        <button type="button" className="dash-back-link" onClick={backToLeagues}>
+          ← Back to Leagues
+        </button>
+        <nav className="dash-nav">
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`dash-nav-item ${tab === item.key ? "active" : ""}`}
+              onClick={() => openTab(item.key)}
+            >
+              {item.label}
+              {item.key === "postgame" && <span className="soon-tag">Soon</span>}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="dash-main">
+        <header className="dash-header">
+          <div>
+            <h1 className="dash-title">{t.name || "Unnamed tournament"}</h1>
+            <p className="dash-subtitle">{formatLine}</p>
+          </div>
+          <div className="dash-head-right">
+            <div className={`pill ${connected ? "on" : "off"}`}>
+              <span className="dot" />
+              {connected ? "Live" : "Offline"}
+            </div>
+            <button
+              className="btn small ghost"
+              onClick={() => {
+                try {
+                  navigator.clipboard.writeText(new URL(DRAFT_PATH, window.location.origin).href);
+                } catch {}
+              }}
+              title="Copy Draft URL"
+            >
+              Copy Draft URL
+            </button>
+            <button className="btn small ghost" onClick={() => openTab("overlays")} title="Overlays">
+              Overlays
+            </button>
+          </div>
+        </header>
+
+        <div className="dash-content">
+          {matchFlow && (
+            <MatchFlow state={state} update={update} match={matchFlow.match} step={matchFlow.step} setStep={(n) => setMatchFlow((f) => f ? { ...f, step: n } : f)} onClose={() => setMatchFlow(null)} />
+          )}
+          {!matchFlow && tab === "overview" && (
+            <section className="dash-view">
+              <h2 className="dash-view-title">Overview</h2>
+              <TournamentPanel state={state} update={update} onOpenMatch={(match) => { loadMatch(match); update((s) => { const m = (s.tournament.schedule || []).find((x) => x.id === match.id); if (m) m.status = "LIVE"; return s; }); setMatchFlow({ match, step: 1 }); }} />
+            </section>
+          )}
+
+          {!matchFlow && tab === "draft" && (
+            <section className="dash-view">
+              <div className="version-switcher">
+                <span className="muted">Draft Overlay Version</span>
+                <select
+                  className="input"
+                  value={state.meta?.draftVersion || "v26"}
+                  onChange={(e) => update((s) => { s.meta.draftVersion = e.target.value; return s; })}
+                >
+                  <option value="v26">v26</option>
+                  <option value="classic">Classic</option>
+                </select>
+              </div>
+              <DraftControl state={state} update={update} />
+            </section>
+          )}
+
+          {!matchFlow && tab === "game" && (
+            <section className="dash-view">
+              <GameControl state={state} update={update} onNextGame={() => openTab("draft")} />
+            </section>
+          )}
+
+          {!matchFlow && tab === "postgame" && (
+            <section className="dash-view">
+              <PostGameEditor state={state} update={update} />
+            </section>
+          )}
+
+          {!matchFlow && tab === "bracket" && (
+            <section className="dash-view">
+              <BracketEditor state={state} update={update} />
+            </section>
+          )}
+
+          {!matchFlow && tab === "overlays" && (
+            <section className="dash-view">
+              <div className="version-switcher">
+                <span className="muted">Draft Overlay Version</span>
+                <select
+                  className="input"
+                  value={state.meta?.draftVersion || "v26"}
+                  onChange={(e) => update((s) => { s.meta.draftVersion = e.target.value; return s; })}
+                >
+                  <option value="v26">v26</option>
+                  <option value="classic">Classic</option>
+                </select>
+              </div>
+              <OverlayLinks state={state} update={update} />
+              <p className="muted overlay-foot">
+                Add to OBS as Browser Sources (1920×1080, transparent background).
+              </p>
+            </section>
+          )}
+
+          {tab === "settings" && (
+            <section className="dash-view">
+              <SettingsPanel state={state} update={update} editSetup={editSetup} deleteTournament={deleteTournament} />
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TournamentPanel({ state, update, onOpenMatch }) {
+  const t = state.tournament;
+  const teamName = (index) => t.teams[index]?.name || (index >= 0 ? `Team ${index + 1}` : "TBD");
+  const formatLabels = { single: "Single elimination", double: "Double elimination", swiss: "Swiss format", other: "Other format" };
+  const stages = [
+    ["playIns", "Play-ins"],
+    ["group", "Group stage"],
+    ["swiss", "Swiss stage"],
+    ["playoffs", "Playoffs"],
+  ]
+    .filter(([key]) => t.stages?.[key]?.on)
+    .map(([key, label]) => {
+      const st = t.stages[key];
+      const format = formatLabels[st.format] || "Other format";
+      const extra = st.format === "other" && st.other ? ` (${st.other})` : "";
+      return `${label}: ${format}${extra}`;
+    });
+
+  function editSetup() {
+    update((s) => {
+      s.tournament.setupDone = false;
+      return s;
+    });
+  }
+
+  function loadMatch(match) {
+    update((s) => {
+      // Remove the old draft from the champion stats and undo its credited results.
+      for (const side of ["blue", "red"]) {
+        for (const kind of ["picks", "bans"]) {
+          for (const slot of s.teams[side][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+        }
+      }
+      for (let i = 0; i < s.score.blue; i++) creditResult(s, "blue", -1);
+      for (let i = 0; i < s.score.red; i++) creditResult(s, "red", -1);
+      const setupTeam = (side, index) => {
+        const team = s.tournament.teams[index];
+        const picks = emptySlots();
+        const players = team?.players || [];
+        picks.forEach((slot, i) => {
+          slot.player = (players[i] || "").slice(0, 16);
+        });
+        s.teams[side].name = (team?.name || (side === "blue" ? "BLUE" : "RED")).slice(0, 20);
+        s.teams[side].coach = (team?.coach || "").slice(0, 24);
+        // Team logo, or the tournament default logo when the team has none.
+        s.teams[side].logo = team?.logo || s.tournament.logo || "";
+        if (team?.color) s.teams[side].banColor = team.color;
+        s.teams[side].picks = picks;
+        s.teams[side].bans = emptySlots();
+      };
+      setupTeam("blue", match.teamA);
+      setupTeam("red", match.teamB);
+      s.score.blue = 0;
+      s.score.red = 0;
+      s.score.bestOf = match.bestOf;
+      s.isDraftLocked = false;
+      s.draft.step = 0;
+      s.timer.running = false;
+      const ms = draftStepMs(0, s.timer);
+      s.timer.durationMs = ms;
+      s.timer.remainingMs = ms;
+      s.timer.endsAt = null;
+      s.tournament.currentMatchId = match.id;
+      const idx = (s.tournament.schedule || []).findIndex((m) => m.id === match.id);
+      s.seriesNumber = idx >= 0 ? idx + 1 : (s.seriesNumber || 1);
+      s.gameNumber = 1;
+      return s;
+    });
+  }
+
+  return (
+    <section className="card span-2">
+      <div className="card-head">
+        <h2>Tournament</h2>
+      </div>
+      <p className="tour-line">
+        <strong>{t.name || "Unnamed tournament"}</strong>
+        <span className="muted">
+          {t.teamCount} teams{t.stages && stages.length > 0 ? ` · ${stages.join(" · ")}` : ""}
+        </span>
+      </p>
+
+      <div className="sched-list">
+        {t.schedule.map((match, i) => {
+          const current = match.id === t.currentMatchId;
+          return (
+            <div className={`sched-row hub ${current ? "current" : ""}`} key={match.id} onClick={() => onOpenMatch && onOpenMatch(match)} style={{ cursor: "pointer", opacity: match.status === "COMPLETED" ? 0.85 : 1 }}>
+              <span className="slot-num">M{i + 1}</span>
+              <span className="sched-when">
+                {match.date || "No date"} {match.time || ""}
+              </span>
+              <strong className="sched-teams">
+                <span style={{ opacity: match.status === "COMPLETED" && match.winner !== match.teamA ? 0.5 : 1 }}>{teamName(match.teamA)}</span>
+                {" "}
+                {match.status === "COMPLETED" && match.finalScore ? (
+                  <span style={{ fontFamily: "Compacta Std Bold, sans-serif", margin: "0 6px" }}>{match.finalScore}</span>
+                ) : (
+                  <span className="muted"> vs </span>
+                )}
+                {" "}
+                <span style={{ opacity: match.status === "COMPLETED" && match.winner !== match.teamB ? 0.5 : 1 }}>{teamName(match.teamB)}</span>
+              </strong>
+              <span className="muted">Bo{match.bestOf}</span>
+              <span style={{ marginLeft: 8, fontSize: 11, padding: "2px 8px", borderRadius: 999, background: match.status === "LIVE" ? "#16a34a" : match.status === "COMPLETED" ? "#b45309" : "#1f2233", color: "#fff" }}>
+                {match.status === "LIVE" && <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: "#22c55e", marginRight: 4, animation: "pulse 1.2s infinite" }} />}
+                {match.status || "UPCOMING"}
+              </span>
+            </div>
+          );
+        })}
+        {t.schedule.length === 0 && (
+          <div className="empty-state">
+            <p className="muted">No matches in the schedule.</p>
+            <button className="btn small primary" onClick={editSetup}>+ Add match</button>
+          </div>
+        )}
+      </div>
+
+
+    </section>
+  );
+}
+
+function OverlayLinks({ state, update }) {
+  const [copied, setCopied] = useState("");
+  const origin = window.location.origin;
+  const bracketStages = BRACKET_STAGES.filter(([key]) => state.tournament?.stages?.[key]?.on);
+
+  function toggle(key) {
+    update((s) => {
+      s.show[key] = !s.show[key];
+      return s;
+    });
+  }
+
+  function toggleButton(key, label) {
+    const on = state.show[key];
+    return (
+      <button className={`btn small ${on ? "primary" : "ghost"}`} onClick={() => toggle(key)}>
+        {on ? `${label}: on` : `${label}: off`}
+      </button>
+    );
+  }
+
+  async function copy(path, label) {
+    try {
+      await navigator.clipboard.writeText(new URL(path, origin).href);
+      setCopied(label);
+      setTimeout(() => setCopied(""), 1500);
+    } catch {
+      setCopied("");
+    }
+  }
+
+  return (
+    <section className="card span-2">
+      <h2>Overlays</h2>
+      <div className="link-row">
+        <div>
+          <strong>Draft overlay</strong>
+          <span className="muted">Pick and ban board</span>
+        </div>
+        <div className="link-actions">
+          {toggleButton("draft", "Show")}
+          <button className="btn" onClick={() => openWindow(DRAFT_PATH)}>
+            Open window
+          </button>
+          <button className="btn ghost" onClick={() => copy(DRAFT_PATH, "draft")}>
+            Copy OBS URL
+          </button>
+        </div>
+      </div>
+      <div className="link-row">
+        <div>
+          <strong>In-game overlay</strong>
+          <span className="muted">Clock and objectives</span>
+        </div>
+        <div className="link-actions">
+          {toggleButton("game", "Show")}
+          <button className="btn" onClick={() => openWindow(GAME_PATH)}>
+            Open window
+          </button>
+          <button className="btn ghost" onClick={() => copy(GAME_PATH, "game")}>
+            Copy OBS URL
+          </button>
+        </div>
+      </div>
+      {bracketStages.length === 0 ? (
+        <div className="link-row">
+          <div>
+            <strong>Bracket overlay</strong>
+            <span className="muted">Tournament bracket graphic. It has no on/off; reload the page to play the animation again.</span>
+          </div>
+          <div className="link-actions">
+            <button className="btn" onClick={() => openWindow(BRACKET_PATH)}>
+              Open window
+            </button>
+            <button className="btn ghost" onClick={() => copy(BRACKET_PATH, "bracket")}>
+              Copy OBS URL
+            </button>
+          </div>
+        </div>
+      ) : (
+        bracketStages.map(([key, label]) => {
+          const path = `${BRACKET_PATH}?stage=${key}`;
+          return (
+            <div className="link-row" key={key}>
+              <div>
+                <strong>{label} bracket</strong>
+                <span className="muted">
+                  Bracket overlay for this stage. It has no on/off; reload the page to play the animation again.
+                </span>
+              </div>
+              <div className="link-actions">
+                <button className="btn" onClick={() => openWindow(path)}>
+                  Open window
+                </button>
+                <button className="btn ghost" onClick={() => copy(path, `${label} bracket`)}>
+                  Copy OBS URL
+                </button>
+              </div>
+            </div>
+          );
+        })
+      )}
+      <div className="link-row">
+        <div>
+          <strong>Post-Game overlay</strong>
+          <span className="muted">Post-game result and player gold breakdown.</span>
+        </div>
+        <div className="link-actions">
+          <button className="btn" onClick={() => openWindow("/overlay/postgame")}>
+            Open window
+          </button>
+          <button className="btn ghost" onClick={() => copy("/overlay/postgame", "postgame")}>
+            Copy OBS URL
+          </button>
+        </div>
+      </div>
+      {copied && <p className="copied">Copied the {copied} overlay link.</p>}
+    </section>
+  );
+}
+
+function DraftControl({ state, update }) {
+  const [seconds, setSeconds] = useState(() => String(Math.round((state.timer.baseMs || 30000) / 1000)));
+  const step = state.draft.step;
+  const locked = Boolean(state.isDraftLocked);
+  const active = DRAFT_SEQUENCE[step];
+
+  // Reset the bar for the new step. It counts down only if it was started.
+  // The last step (all picks and bans done) gives 60 s to switch picks.
+  function resetTimer(s) {
+    const ms = draftStepMs(s.draft.step, s.timer);
+    s.timer.durationMs = ms;
+    s.timer.remainingMs = ms;
+    s.timer.endsAt = s.timer.running ? Date.now() + ms : null;
+  }
+
+  // "Start the game": start the countdown bar from the full time.
+  function startTimer() {
+    update((s) => {
+      const ms = draftStepMs(s.draft.step, s.timer);
+      s.timer.running = true;
+      s.timer.durationMs = ms;
+      s.timer.remainingMs = ms;
+      s.timer.endsAt = Date.now() + ms;
+      if (s.draft.step === DRAFT_SEQUENCE.length - 1) s.isDraftLocked = true;
+      return s;
+    });
+  }
+
+  function setDuration(value) {
+    setSeconds(value);
+    const secs = Math.round(Number(value));
+    if (!secs || secs < 1 || secs > 600) return;
+    update((s) => {
+      s.timer.baseMs = secs * 1000;
+      resetTimer(s);
+      return s;
+    });
+  }
+
+  // Swap P1 with the slot of the current pick step (for example P1 and P4).
+  // The other slots (P2, P3) stay as they are.
+  function swapP1WithStepSlot(s) {
+    const turn = DRAFT_SEQUENCE[s.draft.step];
+    if (!turn || turn.phase !== "pick") return;
+    const target = pickSlotOfStep(s.draft.step);
+    if (target <= 0) return;
+    const picks = s.teams[turn.side].picks;
+    [picks[0], picks[target]] = [picks[target], picks[0]];
+  }
+
+  function stepDraft(delta) {
+    update((s) => {
+      // Going forward from a pick step (P4, P5, ...): swap P1 with that step's slot.
+      if (delta > 0) swapP1WithStepSlot(s);
+      s.draft.step = Math.max(0, Math.min(DRAFT_SEQUENCE.length - 1, s.draft.step + delta));
+      resetTimer(s);
+      return s;
+    });
+  }
+
+  // A lock on the active side's slot moves to the next step and restarts the bar.
+  function setLock(side, kind, index) {
+    update((s) => {
+      const slot = s.teams[side][kind][index];
+      slot.locked = !slot.locked;
+      countSlotLock(s, kind, slot, slot.locked);
+      const turn = DRAFT_SEQUENCE[s.draft.step];
+      const phase = kind === "bans" ? "ban" : "pick";
+      if (slot.locked && turn.side === side && turn.phase === phase) {
+        // Locking P1 on a pick step (for example P4) swaps P1 with that step's slot.
+        if (phase === "pick" && index === 0) swapP1WithStepSlot(s);
+        s.draft.step = Math.min(DRAFT_SEQUENCE.length - 1, s.draft.step + 1);
+        resetTimer(s);
+      }
+      return s;
+    });
+  }
+
+  function setScore(patch) {
+    update((s) => {
+      Object.assign(s.score, patch);
+      return s;
+    });
+  }
+
+  function bumpScore(side, delta) {
+    update((s) => {
+      const need = Math.ceil(s.score.bestOf / 2);
+      const next = Math.max(0, Math.min(need, s.score[side] + delta));
+      const applied = next - s.score[side];
+      if (applied !== 0) creditResult(s, side, applied);
+      s.score[side] = next;
+      return s;
+    });
+  }
+
+  function setField(team, group, index, patch) {
+    update((s) => {
+      Object.assign(s.teams[team][group][index], patch);
+      return s;
+    });
+  }
+
+  // Typing a known champion name fills the icon. An uploaded icon is kept
+  // until the name matches a champion.
+  function setName(team, group, index, value) {
+    update((s) => {
+      const target = s.teams[team][group][index];
+      if (target.locked) countSlotLock(s, group, target, false);
+      target.name = value;
+      // Picks use the wide centered splash art, bans use the square icon.
+      const icon = championIcon(value, group === "picks" ? "splash" : "square");
+      if (icon) target.icon = icon;
+      if (target.locked) countSlotLock(s, group, target, true);
+      return s;
+    });
+  }
+
+  function setTeamName(team, value) {
+    update((s) => {
+      s.teams[team].name = value;
+      return s;
+    });
+  }
+
+  function setTeamField(team, patch) {
+    update((s) => {
+      Object.assign(s.teams[team], patch);
+      return s;
+    });
+  }
+
+  function toggleAllLocks(team) {
+    update((s) => {
+      const allLocked = s.teams[team].picks.every((pick) => pick.locked);
+      for (const pick of s.teams[team].picks) {
+        pick.locked = !allLocked;
+        countSlotLock(s, "picks", pick, pick.locked);
+      }
+      return s;
+    });
+  }
+
+  function clearTeam(team) {
+    update((s) => {
+      for (const kind of ["picks", "bans"]) {
+        for (const slot of s.teams[team][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+      }
+      s.teams[team].coach = "";
+      s.teams[team].logo = "";
+      s.teams[team].picks = emptySlots();
+      s.teams[team].bans = emptySlots();
+      return s;
+    });
+  }
+
+  function clearAll() {
+    update((s) => {
+      for (const side of ["blue", "red"]) {
+        for (const kind of ["picks", "bans"]) {
+          for (const slot of s.teams[side][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+        }
+        s.teams[side].name = side === "blue" ? "BLUE" : "RED";
+        s.teams[side].coach = "";
+        s.teams[side].picks = emptySlots();
+        s.teams[side].bans = emptySlots();
+      }
+      s.draft.step = 0;
+      resetTimer(s);
+      return s;
+    });
+  }
+
+  // Swap one pick with the next or previous slot inside the same team.
+  function movePick(team, index, delta) {
+    update((s) => {
+      const picks = s.teams[team].picks;
+      const target = index + delta;
+      if (target < 0 || target >= picks.length) return s;
+      [picks[index], picks[target]] = [picks[target], picks[index]];
+      return s;
+    });
+  }
+
+  // Banned champions do not show in the champion list.
+  const bannedNames = new Set(
+    [...state.teams.blue.bans, ...state.teams.red.bans]
+      .map((slot) => (slot.name || "").trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const championOptions = CHAMPION_NAMES.filter((name) => !bannedNames.has(name.toLowerCase()));
+
+  return (
+    <section className="card span-2">
+      <div className="card-head">
+        <h2>Draft</h2>
+        <span className="series-game-pill" style={{ marginLeft: 8, padding: "2px 10px", borderRadius: 999, background: "#1f2233", color: "#fff", fontSize: 12, fontFamily: "Compacta Std Bold, sans-serif" }}>
+          SERIES {state.seriesNumber || 1} · GAME {state.gameNumber || 1} | {state.teams.blue.name} vs {state.teams.red.name} (Bo{state.score?.bestOf || 5})
+        </span>
+        <span style={{ marginLeft: 8, display: "inline-flex", gap: 4, alignItems: "center" }}>
+          <input type="number" className="input" style={{ width: 50 }} value={state.seriesNumber || 1} onChange={(e) => update((s) => { s.seriesNumber = Math.max(1, Number(e.target.value) || 1); return s; })} />
+          <button className="btn small ghost" onClick={() => update((s) => { s.gameNumber = Math.max(1, (s.gameNumber || 1) - 1); return s; })}>-</button>
+          <input type="number" className="input" style={{ width: 50 }} value={state.gameNumber || 1} onChange={(e) => update((s) => { s.gameNumber = Math.max(1, Number(e.target.value) || 1); return s; })} />
+          <button className="btn small ghost" onClick={() => update((s) => { s.gameNumber = (s.gameNumber || 1) + 1; return s; })}>+</button>
+        </span>
+        <div className="card-head-actions">
+          <button className="btn ghost small" onClick={clearAll} disabled={locked}>
+            Clear draft
+          </button>
+        </div>
+      </div>
+
+      {locked && (
+        <div className="draft-lock-banner" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", marginBottom: 12, borderRadius: 8, background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.4)", color: "#fca5a5", fontWeight: 600 }}>
+          <span>Draft Locked — Match in Progress</span>
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              if (window.confirm("Unlock draft to make corrections?")) {
+                update((s) => { s.isDraftLocked = false; return s; });
+              }
+            }}
+          >
+            Unlock Draft
+          </button>
+        </div>
+      )}
+
+      <fieldset disabled={locked} className="draft-lock-body" style={locked ? { pointerEvents: "none", opacity: 0.6, cursor: "not-allowed", border: "none", margin: 0, padding: 0, minWidth: 0 } : { border: "none", margin: 0, padding: 0, minWidth: 0 }}>
+      <div className="score-row">
+        <span className="muted">Score</span>
+        <button className="btn small ghost" onClick={() => bumpScore("blue", -1)}>
+          −
+        </button>
+        <strong className="score-value">{state.score.blue}</strong>
+        <button className="btn small ghost" onClick={() => bumpScore("blue", 1)}>
+          +
+        </button>
+        <span className="muted">–</span>
+        <button className="btn small ghost" onClick={() => bumpScore("red", -1)}>
+          −
+        </button>
+        <strong className="score-value">{state.score.red}</strong>
+        <button className="btn small ghost" onClick={() => bumpScore("red", 1)}>
+          +
+        </button>
+        <span className="muted turn-label">Best of</span>
+        {[3, 5, 7].map((n) => (
+          <button
+            key={n}
+            className={`btn small ${state.score.bestOf === n ? "primary" : "ghost"}`}
+            onClick={() => setScore({ bestOf: n })}
+          >
+            Bo{n}
+          </button>
+        ))}
+      </div>
+
+
+      <div className="timer-row">
+        <span className="muted">Timer</span>
+        <input
+          className="input time-input"
+          value={seconds}
+          onChange={(e) => setDuration(e.target.value)}
+          placeholder="30"
+        />
+        <span className="muted">s</span>
+
+        <span className="muted turn-label">Draft step</span>
+        <strong className="score-value">
+          {step + 1}/{DRAFT_SEQUENCE.length}
+        </strong>
+        <span className="muted">
+          {active.phase === "ban" ? "Ban" : "Pick"} phase
+        </span>
+        <button className="btn small primary" onClick={startTimer}>
+          {state.timer.running ? "Restart timer" : "Start the game"}
+        </button>
+        <button className="btn small ghost" onClick={() => stepDraft(-1)} disabled={step === 0}>
+          Back
+        </button>
+        <button
+          className="btn small primary"
+          onClick={() => stepDraft(1)}
+          disabled={step === DRAFT_SEQUENCE.length - 1}
+        >
+          Next
+        </button>
+      </div>
+
+      <datalist id="champion-list">
+        {championOptions.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      <div className="teams">
+        {["blue", "red"].map((side) => (
+          <div key={side} className={`team-box ${side}`}>
+            <div className="team-head">
+              <input
+                className="input team-name"
+                value={state.teams[side].name}
+                onChange={(e) => setTeamName(side, e.target.value)}
+                placeholder="Team name"
+                maxLength={20}
+              />
+              <SlotIcon icon={state.teams[side].logo} onChange={(url) => setTeamField(side, { logo: url })} />
+              <button className="btn ghost small" onClick={() => clearTeam(side)}>
+                Clear
+              </button>
+            </div>
+            <div className="team-extra">
+              <input
+                className="input coach-input"
+                value={state.teams[side].coach}
+                onChange={(e) => setTeamField(side, { coach: e.target.value })}
+                placeholder="Coach name"
+              />
+              <label className="color-field">
+                <span>Ban colour</span>
+                <input
+                  type="color"
+                  value={state.teams[side].banColor}
+                  onChange={(e) => setTeamField(side, { banColor: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <div className="group-row">
+              <span className="group-label">Picks</span>
+              <button className="btn ghost small" onClick={() => toggleAllLocks(side)}>
+                {state.teams[side].picks.every((pick) => pick.locked) ? "Unlock all" : "Lock all"}
+              </button>
+            </div>
+            <div className="slot-list">
+              {state.teams[side].picks.map((slot, i) => (
+                <div className="slot" key={`pick-${i}`}>
+                    <span className="slot-num">P{i + 1}</span>
+                    <SlotIcon icon={slot.icon} onChange={(url) => setField(side, "picks", i, { icon: url })} />
+                    <input
+                      className="input"
+                      value={slot.name}
+                      onChange={(e) => setName(side, "picks", i, e.target.value)}
+                      placeholder="Champion"
+                      list="champion-list"
+                    />
+                    <input
+                      className="input player-input"
+                      value={slot.player}
+                      onChange={(e) => setField(side, "picks", i, { player: e.target.value })}
+                      placeholder="Player"
+                    />
+                    <button
+                      className="btn small ghost move-btn"
+                      onClick={() => movePick(side, i, -1)}
+                      disabled={i === 0}
+                      title="Move pick up"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      className="btn small ghost move-btn"
+                      onClick={() => movePick(side, i, 1)}
+                      disabled={i === state.teams[side].picks.length - 1}
+                      title="Move pick down"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      className={`btn small lock-btn ${slot.locked ? "primary" : "ghost"}`}
+                      onClick={() => setLock(side, "picks", i)}
+                      title={slot.locked ? "Locked in" : "Not locked in"}
+                    >
+                      {slot.locked ? "Locked" : "Lock"}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <label className="group-label">Bans</label>
+            <div className="slot-list">
+              {state.teams[side].bans.map((slot, i) => (
+                <div className="slot" key={`ban-${i}`}>
+                  <span className="slot-num">B{i + 1}</span>
+                  <SlotIcon icon={slot.icon} onChange={(url) => setField(side, "bans", i, { icon: url })} />
+                  <input
+                    className="input"
+                    value={slot.name}
+                    onChange={(e) => setName(side, "bans", i, e.target.value)}
+                    placeholder="Champion"
+                    list="champion-list"
+                  />
+                  <button
+                    className={`btn small lock-btn ${slot.locked ? "primary" : "ghost"}`}
+                    onClick={() => setLock(side, "bans", i)}
+                    title={slot.locked ? "Locked in" : "Not locked in"}
+                  >
+                    {slot.locked ? "Locked" : "Lock"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      </fieldset>
+    </section>
+  );
+}
+
+function MatchFlow({ state, update, match, step, setStep, onClose }) {
+  const t = state.tournament || {};
+  const teamA = t.teams?.[match.teamA];
+  const teamB = t.teams?.[match.teamB];
+  const ROLES = ["Baron / Top", "Jungle", "Mid", "Dragon / ADC", "Support"];
+  const [readyA, setReadyA] = useState(false);
+  const [readyB, setReadyB] = useState(false);
+
+  // Auto-advance from Draft to In-Game when draft locked
+  useEffect(() => {
+    if (step === 2 && state.isDraftLocked) setStep(3);
+  }, [state.isDraftLocked, step]);
+
+  function teamCard(team, side, ready, setReady) {
+    const players = team?.players || [];
+    return (
+      <div className="team-check-card" style={{ flex: 1, background: "#141621", border: "1px solid #1f2233", borderRadius: 12, padding: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+          {team?.logo ? <img src={team.logo} alt="" style={{ width: 48, height: 48, objectFit: "contain" }} /> : <div style={{ width: 48, height: 48, background: "#1f2233", borderRadius: 8 }} />}
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{team?.name || "TBD"}</div>
+            <div className="muted" style={{ fontSize: 12 }}>{team?.tag || ""}</div>
+          </div>
+        </div>
+        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Coach: {team?.coach || "—"}</div>
+        <div style={{ display: "grid", gap: 4 }}>
+          {ROLES.map((role, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+              <span className="muted">{role}</span>
+              <span>{players[i] || "—"}</span>
+            </div>
+          ))}
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer" }}>
+          <input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />
+          Ready / Verified
+        </label>
+      </div>
+    );
+  }
+
+  return (
+    <section className="dash-view">
+      <div className="match-stepper" style={{ display: "flex", gap: 8, marginBottom: 16, fontSize: 13 }}>
+        {["1. Team Check-In", "2. Draft Control", "3. In-Game Control", "4. Post-Game", "5. Game Ended"].map((label, i) => (
+          <div key={i} style={{ flex: 1, padding: "8px 10px", borderRadius: 8, background: step === i + 1 ? "#2563eb" : "#141621", color: step === i + 1 ? "#fff" : "#94a3b8", textAlign: "center", border: "1px solid #1f2233" }}>
+            {label}
+          </div>
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div>
+          <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
+            {teamCard(teamA, "blue", readyA, setReadyA)}
+            <div style={{ alignSelf: "center", fontWeight: 700, color: "#94a3b8" }}>VS</div>
+            {teamCard(teamB, "red", readyB, setReadyB)}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <button className="btn primary" disabled={!(readyA && readyB)} onClick={() => setStep(2)}>
+              Proceed to Draft Control →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div>
+          <DraftControl state={state} update={update} />
+        </div>
+      )}
+
+      {step === 3 && (
+        <div>
+          <GameControl state={state} update={update} onNextGame={() => { setStep(4); }} />
+          <div style={{ textAlign: "right", marginTop: 12 }}>
+            <button className="btn primary" onClick={() => setStep(4)}>
+              End Game / Proceed to Post-Game →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 4 && (
+        <div style={{ textAlign: "center", padding: 40, borderRadius: 12, background: "#141621", border: "1px solid #1f2233" }}>
+          <h2>Post-Game Control <span style={{ marginLeft: 8, fontSize: 11, padding: "2px 8px", borderRadius: 999, background: "#1f2233", color: "#94a3b8" }}>Coming Soon</span></h2>
+          <p className="muted">MVP, match stats, and series summary will appear here.</p>
+          <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 16 }}>
+            <button className="btn ghost" onClick={onClose}>Back to Overview</button>
+            <button className="btn primary" onClick={() => setStep(5)}>Next →</button>
+          </div>
+        </div>
+      )}
+
+      {step === 5 && (() => {
+        const score = state.score || { blue: 0, red: 0, bestOf: match.bestOf };
+        const blueScore = score.blue || 0;
+        const redScore = score.red || 0;
+        const bestOf = score.bestOf || match.bestOf || 5;
+        const need = Math.ceil(bestOf / 2);
+        const finished = blueScore >= need || redScore >= need;
+        const winnerIdx = blueScore > redScore ? match.teamA : match.teamB;
+        const winnerTeam = (state.tournament?.teams || [])[winnerIdx];
+        const t = state.tournament || {};
+        const teamA = t.teams?.[match.teamA];
+        const teamB = t.teams?.[match.teamB];
+        function resetDraft() {
+          update((s) => {
+            s.isDraftLocked = false;
+            s.gameNumber = (s.gameNumber || 1) + 1;
+            for (const side of ["blue", "red"]) {
+              for (const kind of ["picks", "bans"]) {
+                for (const slot of s.teams[side][kind]) if (slot.locked) countSlotLock(s, kind, slot, false);
+              }
+            }
+            s.draft.step = 0;
+            s.timer.running = false;
+            const ms = draftStepMs(0, s.timer);
+            s.timer.durationMs = ms;
+            s.timer.remainingMs = ms;
+            s.timer.endsAt = null;
+            // reset picks players keep; reset slots
+            for (const side of ["blue", "red"]) {
+              s.teams[side].picks = emptySlots();
+              s.teams[side].bans = emptySlots();
+              const team = s.tournament.teams[side === "blue" ? match.teamA : match.teamB];
+              const players = team?.players || [];
+              s.teams[side].picks.forEach((slot, i) => { slot.player = (players[i] || "").slice(0, 16); });
+            }
+            return s;
+          });
+        }
+        return (
+          <div style={{ textAlign: "center", padding: 40, borderRadius: 12, background: "#141621", border: "1px solid #1f2233" }}>
+            <h2 style={{ fontFamily: "Compacta Std Bold, sans-serif", letterSpacing: 1 }}>{finished ? "MATCH ENDED" : "GAME ENDED"}</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 24, margin: "24px 0" }}>
+              <div style={{ opacity: winnerIdx === match.teamA ? 1 : 0.4, textAlign: "center" }}>
+                {teamA?.logo ? <img src={teamA.logo} alt="" style={{ width: 64, height: 64, objectFit: "contain" }} /> : null}
+                <div style={{ fontWeight: 700, color: teamA?.color || "#fff" }}>{teamA?.tag || teamA?.name}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{teamA?.name}</div>
+              </div>
+              <div style={{ fontFamily: "Compacta Std Bold, sans-serif", fontSize: 40, color: "#fff" }}>{blueScore} - {redScore}</div>
+              <div style={{ opacity: winnerIdx === match.teamB ? 1 : 0.4, textAlign: "center" }}>
+                {teamB?.logo ? <img src={teamB.logo} alt="" style={{ width: 64, height: 64, objectFit: "contain" }} /> : null}
+                <div style={{ fontWeight: 700, color: teamB?.color || "#fff" }}>{teamB?.tag || teamB?.name}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{teamB?.name}</div>
+              </div>
+            </div>
+            {finished ? (
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button className="btn primary" onClick={() => {
+                  update((s) => {
+                    const m = (s.tournament.schedule || []).find((x) => x.id === match.id);
+                    if (m) { m.status = "COMPLETED"; m.winner = winnerIdx; m.finalScore = `${blueScore} - ${redScore}`; }
+                    s.isDraftLocked = false;
+                    return s;
+                  });
+                  onClose();
+                }}>Back to Overview / Schedule</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button className="btn ghost" onClick={() => {
+                  update((s) => { const m = (s.tournament.schedule || []).find((x) => x.id === match.id); if (m) m.status = "COMPLETED"; m.winner = winnerIdx; m.finalScore = `${blueScore} - ${redScore}`; return s; });
+                  onClose();
+                }}>Finish Match</button>
+                <button className="btn primary" onClick={() => { resetDraft(); setStep(2); }}>Next Game (Reset Draft)</button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+    </section>
+  );
+}
+
+function BracketEditor({ state, update }) {
+  const t = state.tournament || {};
+  const teams = t.teams || [];
+  const stages = t.stages || {};
+  const enabledStages = ["playIns", "group", "playoffs"].filter((k) => stages[k]?.on);
+  const stageLabels = { playIns: "Play-Ins", group: "Group Stage", playoffs: "Playoffs / Knockout" };
+  const [activeStage, setActiveStage] = useState(enabledStages[0] || "playIns");
+
+  const bm = (t.bracketManual && t.bracketManual[activeStage]) || {};
+  const override = Boolean(bm.override);
+  const matches = Array.isArray(bm.matches) ? bm.matches : null;
+
+  function stageMatches() {
+    if (matches) return matches;
+    if (activeStage === "playIns") {
+      // synthesize 6
+      return Array.from({ length: 6 }, (_, i) => ({ teamA: -1, teamB: -1, bestOf: 5, status: "UPCOMING", finalScore: "", winner: -1, roundLabel: "", seedA: "", seedB: "" }));
+    }
+    return (t.schedule || []).filter((m) => m.stage === activeStage);
+  }
+
+  function updateStage(patch) {
+    update((s) => {
+      const tr = s.tournament;
+      if (!tr.bracketManual) tr.bracketManual = {};
+      const cur = tr.bracketManual[activeStage] || {};
+      tr.bracketManual[activeStage] = { ...cur, ...patch };
+      return s;
+    });
+  }
+
+  function updateMatch(idx, patch) {
+    const cur = stageMatches();
+    const next = cur.map((m, i) => (i === idx ? { ...m, ...patch } : m));
+    updateStage({ matches: next, override: true });
+  }
+
+  function resetStage() {
+    if (!window.confirm("Reset this stage bracket to default TBD slots?")) return;
+    update((s) => {
+      const tr = s.tournament;
+      if (tr.bracketManual) delete tr.bracketManual[activeStage];
+      return s;
+    });
+  }
+
+  const appearance = bm || {};
+  const title = appearance.title || (activeStage === "playIns" ? "PLAY-IN STAGE" : activeStage === "group" ? "GROUP STAGE" : "PLAYOFFS");
+  const tagline = appearance.tagline || "";
+  const accentMode = appearance.accentMode || "solid";
+  const accentColor = appearance.accentColor || "#331C5A";
+  const accentColor2 = appearance.accentColor2 || "#5a2d8a";
+
+  const list = stageMatches();
+
+  function copyUrl() {
+    const url = `${window.location.origin}/overlay/bracket?stage=${activeStage}`;
+    navigator.clipboard?.writeText(url);
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+        {enabledStages.map((k) => (
+          <button key={k} className={`btn small ${activeStage === k ? "primary" : "ghost"}`} onClick={() => setActiveStage(k)}>{stageLabels[k]}</button>
+        ))}
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          <button className="btn small" onClick={copyUrl}>Copy Bracket URL</button>
+          <button className="btn small" onClick={() => updateStage({ override: !override })}>Manual Override: {override ? "ON" : "OFF"}</button>
+          <button className="btn small ghost" onClick={resetStage}>Reset Stage</button>
+        </div>
+      </div>
+
+      {/* Appearance panel */}
+      <div style={{ background: "#141621", border: "1px solid #1f2233", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>Overlay Appearance</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <label style={{ fontSize: 12 }}>Stage Title
+            <input className="input" value={title} onChange={(e) => updateStage({ title: e.target.value })} />
+          </label>
+          <label style={{ fontSize: 12 }}>Tagline (optional)
+            <input className="input" value={tagline} onChange={(e) => updateStage({ tagline: e.target.value })} />
+          </label>
+          <label style={{ fontSize: 12 }}>Accent Mode
+            <select className="input" value={accentMode} onChange={(e) => updateStage({ accentMode: e.target.value })}>
+              <option value="solid">Solid Color</option>
+              <option value="gradient">Gradient</option>
+            </select>
+          </label>
+          <label style={{ fontSize: 12 }}>Accent Color
+            <input type="color" value={accentColor} onChange={(e) => updateStage({ accentColor: e.target.value })} />
+          </label>
+          {accentMode === "gradient" && (
+            <label style={{ fontSize: 12 }}>Accent Color 2
+              <input type="color" value={accentColor2} onChange={(e) => updateStage({ accentColor2: e.target.value })} />
+            </label>
+          )}
+          <div style={{ fontSize: 12 }}>Tournament Logo
+            {t.logo ? <img src={t.logo} alt="" style={{ width: 32, height: 32, objectFit: "contain", marginLeft: 8 }} /> : <span className="muted">No logo</span>}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <button className="btn primary small" onClick={() => { updateStage({ override: true }); }}>Save & Sync Overlay</button>
+      </div>
+
+      {/* Match editors */}
+      <div style={{ display: "grid", gap: 10 }}>
+        {list.map((m, idx) => (
+          <div key={idx} style={{ background: "#141621", border: "1px solid #1f2233", borderRadius: 10, padding: 10 }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}>
+              <span style={{ fontWeight: 700, fontSize: 12 }}>Match {idx + 1}</span>
+              <input className="input" style={{ flex: 1 }} placeholder="Round label (e.g. ROUND 1 UPPER BRACKET)" value={m.roundLabel || ""} onChange={(e) => updateMatch(idx, { roundLabel: e.target.value })} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div>
+                <div style={{ fontSize: 11, color: "#94a3b8" }}>Team A</div>
+                <select className="input" value={m.teamA ?? -1} onChange={(e) => updateMatch(idx, { teamA: Number(e.target.value) })}>
+                  <option value={-1}>TBD</option>
+                  {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
+                </select>
+                <input className="input" placeholder="Seed tag (optional)" value={m.seedA || ""} onChange={(e) => updateMatch(idx, { seedA: e.target.value })} />
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: "#94a3b8" }}>Team B</div>
+                <select className="input" value={m.teamB ?? -1} onChange={(e) => updateMatch(idx, { teamB: Number(e.target.value) })}>
+                  <option value={-1}>TBD</option>
+                  {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
+                </select>
+                <input className="input" placeholder="Seed tag (optional)" value={m.seedB || ""} onChange={(e) => updateMatch(idx, { seedB: e.target.value })} />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+              <select className="input" value={m.status || "UPCOMING"} onChange={(e) => updateMatch(idx, { status: e.target.value })}>
+                <option value="UPCOMING">Upcoming (VS)</option>
+                <option value="COMPLETED">Completed (Score)</option>
+              </select>
+              {m.status === "COMPLETED" && (
+                <>
+                  <input type="number" className="input" style={{ width: 60 }} value={m.finalScore?.split("-")[0]?.trim() || 0} onChange={(e) => {
+                    const b = (m.finalScore?.split("-")[1] || "0").trim();
+                    updateMatch(idx, { finalScore: `${e.target.value} - ${b}` });
+                  }} />
+                  <span>-</span>
+                  <input type="number" className="input" style={{ width: 60 }} value={m.finalScore?.split("-")[1]?.trim() || 0} onChange={(e) => {
+                    const a = (m.finalScore?.split("-")[0] || "0").trim();
+                    updateMatch(idx, { finalScore: `${a} - ${e.target.value}` });
+                  }} />
+                </>
+              )}
+              <select className="input" value={m.bestOf || 5} onChange={(e) => updateMatch(idx, { bestOf: Number(e.target.value) })}>
+                <option value={3}>Bo3</option>
+                <option value={5}>Bo5</option>
+                <option value={7}>Bo7</option>
+              </select>
+            </div>
+            {/* QUALIFIED editor only for last slot of play-ins */}
+            {activeStage === "playIns" && idx === 5 && (
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 11, color: "#94a3b8" }}>Qualified Team</div>
+                <select className="input" value={appearance.qualified ?? -1} onChange={(e) => updateStage({ qualified: Number(e.target.value) })}>
+                  <option value={-1}>TBD</option>
+                  {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Preview Qualified */}
+      {activeStage === "playIns" && (
+        <div style={{ marginTop: 12, padding: 10, background: "#1f2233", borderRadius: 8 }}>
+          <div style={{ fontSize: 11, color: "#94a3b8" }}>QUALIFIED (preview)</div>
+          <div>{appearance.qualified >= 0 ? (teams[appearance.qualified]?.name || "TBD") : "TBD"}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PostGameEditor({ state, update }) {
+  const pg = state.postgame || {};
+
+  function ensure(side) {
+    const cur = pg[side] || {};
+    const players = Array.isArray(cur.players) ? cur.players : Array.from({ length: 5 }, () => ({ ign: "", champion: "", damage: 0 }));
+    const bans = Array.isArray(cur.bans) ? cur.bans : Array.from({ length: 5 }, () => "");
+    const stats = cur.stats || {};
+    return {
+      tag: cur.tag || "",
+      score: cur.score ?? 0,
+      result: cur.result || "WIN",
+      gameTime: cur.gameTime || "",
+      logo: cur.logo || "",
+      color: cur.color || "",
+      players,
+      bans,
+      stats: {
+        kda: stats.kda || "0/0/0",
+        gold: stats.gold || "0",
+        towers: stats.towers || "0",
+        riftHeralds: stats.riftHeralds || "0",
+        dragons: stats.dragons || "0",
+        barons: stats.barons || "0",
+        elderDragons: stats.elderDragons || "0",
+      },
+    };
+  }
+
+  function updateSide(side, patch) {
+    update((s) => {
+      if (!s.postgame) s.postgame = {};
+      const cur = s.postgame[side] || {};
+      s.postgame[side] = { ...cur, ...patch };
+      return s;
+    });
+  }
+
+  function updatePlayer(side, idx, patch) {
+    update((s) => {
+      if (!s.postgame) s.postgame = {};
+      if (!s.postgame[side]) s.postgame[side] = {};
+      if (!Array.isArray(s.postgame[side].players)) s.postgame[side].players = Array.from({ length: 5 }, () => ({ ign: "", champion: "", damage: 0 }));
+      s.postgame[side].players[idx] = { ...s.postgame[side].players[idx], ...patch };
+      return s;
+    });
+  }
+
+  function updateBan(side, idx, val) {
+    update((s) => {
+      if (!s.postgame) s.postgame = {};
+      if (!s.postgame[side]) s.postgame[side] = {};
+      if (!Array.isArray(s.postgame[side].bans)) s.postgame[side].bans = Array.from({ length: 5 }, () => "");
+      s.postgame[side].bans[idx] = val;
+      return s;
+    });
+  }
+
+  function updateStat(side, key, val) {
+    update((s) => {
+      if (!s.postgame) s.postgame = {};
+      if (!s.postgame[side]) s.postgame[side] = {};
+      if (!s.postgame[side].stats) s.postgame[side].stats = {};
+      s.postgame[side].stats[key] = val;
+      return s;
+    });
+  }
+
+  function updateTop(patch) {
+    update((s) => {
+      if (!s.postgame) s.postgame = {};
+      s.postgame = { ...s.postgame, ...patch };
+      return s;
+    });
+  }
+
+  const blue = ensure("blue");
+  const red = ensure("red");
+
+  const sides = [
+    { key: "blue", label: "Blue Team", data: blue, color: "#1e90ff" },
+    { key: "red", label: "Red Team", data: red, color: "#ff4655" },
+  ];
+
+  const statKeys = [
+    { key: "kda", label: "KDA" },
+    { key: "gold", label: "GOLD" },
+    { key: "towers", label: "TOWERS" },
+    { key: "riftHeralds", label: "RIFT HERALDS" },
+    { key: "dragons", label: "DRAGONS" },
+    { key: "barons", label: "BARONS" },
+    { key: "elderDragons", label: "ELDER DRAGONS" },
+  ];
+
+  return (
+    <div>
+      <h2 className="dash-view-title">Post-Game Control</h2>
+      <div style={{ marginBottom: 12, display: "flex", gap: 8 }}>
+        <label style={{ fontSize: 12 }}>Center Logo URL
+          <input className="input" value={pg.centerLogo || ""} onChange={(e) => updateTop({ centerLogo: e.target.value })} />
+        </label>
+        <label style={{ fontSize: 12 }}>Footer Logo URL
+          <input className="input" value={pg.footerLogo || ""} onChange={(e) => updateTop({ footerLogo: e.target.value })} />
+        </label>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        {sides.map(({ key, label, data, color }) => (
+          <div key={key} style={{ background: "#141621", border: "1px solid #1f2233", borderRadius: 12, padding: 12 }}>
+            <div style={{ fontWeight: 700, marginBottom: 8, color }}>{label}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+              <label style={{ fontSize: 12 }}>Tag
+                <input className="input" value={data.tag} onChange={(e) => updateSide(key, { tag: e.target.value })} />
+              </label>
+              <label style={{ fontSize: 12 }}>Score
+                <input type="number" className="input" value={data.score} onChange={(e) => updateSide(key, { score: Number(e.target.value) })} />
+              </label>
+              <label style={{ fontSize: 12 }}>Result
+                <select className="input" value={data.result} onChange={(e) => updateSide(key, { result: e.target.value })}>
+                  <option value="WIN">WIN</option>
+                  <option value="LOSS">LOSS</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 12 }}>Game Time
+                <input className="input" placeholder="19:08" value={data.gameTime} onChange={(e) => updateSide(key, { gameTime: e.target.value })} />
+              </label>
+              <label style={{ fontSize: 12 }}>Logo URL
+                <input className="input" value={data.logo} onChange={(e) => updateSide(key, { logo: e.target.value })} />
+              </label>
+              <label style={{ fontSize: 12 }}>Team Color
+                <input type="color" value={data.color || color} onChange={(e) => updateSide(key, { color: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Players (5)</div>
+            {data.players.map((p, i) => (
+              <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 80px", gap: 6, marginBottom: 6 }}>
+                <input className="input" placeholder="IGN" value={p.ign || ""} onChange={(e) => updatePlayer(key, i, { ign: e.target.value })} />
+                <input className="input" placeholder="Champion portrait URL" value={p.champion || ""} onChange={(e) => updatePlayer(key, i, { champion: e.target.value })} />
+                <input type="number" className="input" placeholder="Damage" value={p.damage || 0} onChange={(e) => updatePlayer(key, i, { damage: Number(e.target.value) })} />
+              </div>
+            ))}
+            <div style={{ fontWeight: 600, fontSize: 12, margin: "8px 0 4px" }}>Game Stats</div>
+            {statKeys.map(({ key: sk, label }) => (
+              <div key={sk} style={{ display: "flex", gap: 6, marginBottom: 4, alignItems: "center" }}>
+                <span style={{ fontSize: 11, width: 110 }}>{label}</span>
+                <input className="input" value={data.stats[sk]} onChange={(e) => updateStat(key, sk, e.target.value)} />
+              </div>
+            ))}
+            <div style={{ fontWeight: 600, fontSize: 12, margin: "8px 0 4px" }}>Bans (5)</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
+              {data.bans.map((b, i) => (
+                <input key={i} className="input" placeholder="Ban URL" value={b || ""} onChange={(e) => updateBan(key, i, e.target.value)} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function GameControl({ state, update, onNextGame }) {
+  const now = useNow(250);
+  const ms = gameMs(state.clock, now);
+  const running = Boolean(state.clock.startedAt);
+  const locked = Boolean(state.isDraftLocked);
+  const [draftTime, setDraftTime] = useState("");
+
+  function nextGame() {
+    update((s) => {
+      s.clock.baseMs = 0;
+      s.clock.startedAt = null;
+      (s.objectives || []).forEach((o) => {
+        o.kills = 0;
+        o.killTimes = [];
+        o.killWallTimes = [];
+        o.killSides = [];
+        o.dragonTypes = [];
+      });
+      s.draft.step = 0;
+      s.timer.running = false;
+      const m = draftStepMs(0, s.timer);
+      s.timer.durationMs = m;
+      s.timer.remainingMs = m;
+      s.timer.endsAt = null;
+      for (const side of ["blue", "red"]) {
+        s.teams[side].picks = emptySlots();
+        s.teams[side].bans = emptySlots();
+      }
+      s.isDraftLocked = false;
+      return s;
+    });
+    if (typeof onNextGame === "function") onNextGame();
+  }
+
+  function setClock(nextMs, started) {
+    update((s) => {
+      s.clock.baseMs = Math.max(0, nextMs);
+      s.clock.startedAt = started ? Date.now() : null;
+      if (started) s.isDraftLocked = true;
+      return s;
+    });
+  }
+
+  function applyTime() {
+    const value = parseClock(draftTime);
+    if (value === null) return;
+    setClock(value, running);
+    setDraftTime("");
+  }
+
+  function kill(id, side) {
+    update((s) => {
+      const obj = s.objectives.find((o) => o.id === id);
+      if (!obj || obj.kills >= obj.maxKills) return s;
+      obj.kills += 1;
+      obj.killTimes = [...(obj.killTimes || []), Math.round(gameMs(s.clock, Date.now()))];
+      obj.killWallTimes = [...(obj.killWallTimes || []), Date.now()];
+      obj.killSides = [...(obj.killSides || []), side];
+      obj.dragonTypes = [...(obj.dragonTypes || []), id === "dragon" ? s.dragonType : ""];
+      return s;
+    });
+  }
+
+  function undo(id) {
+    update((s) => {
+      const obj = s.objectives.find((o) => o.id === id);
+      if (!obj) return s;
+      obj.kills = Math.max(0, obj.kills - 1);
+      obj.killTimes = (obj.killTimes || []).slice(0, obj.kills);
+      obj.killWallTimes = (obj.killWallTimes || []).slice(0, obj.kills);
+      obj.killSides = (obj.killSides || []).slice(0, obj.kills);
+      obj.dragonTypes = (obj.dragonTypes || []).slice(0, obj.kills);
+      return s;
+    });
+  }
+
+  function resetObjective(id) {
+    update((s) => {
+      const obj = s.objectives.find((o) => o.id === id);
+      if (!obj) return s;
+      obj.kills = 0;
+      obj.killTimes = [];
+      obj.killWallTimes = [];
+      obj.killSides = [];
+      obj.dragonTypes = [];
+      return s;
+    });
+  }
+
+  function setMeta(field, value) {
+    update((s) => {
+      s.meta[field] = value;
+      return s;
+    });
+  }
+
+  function setDragonType(id) {
+    update((s) => {
+      s.dragonType = id;
+      return s;
+    });
+  }
+
+
+  const heraldKilled = (state.objectives.find((o) => o.id === "herald")?.kills || 0) > 0;
+  const dragonsDone = (state.objectives.find((o) => o.id === "dragon")?.kills || 0) >= 3;
+  const dragonObj = state.objectives.find((o) => o.id === "dragon");
+  const objCtx = { heraldKilled, dragonsDone, dragon: dragonObj };
+  const dragon = dragonOf(state.dragonType);
+
+  return (
+    <section className="card span-2">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+        <span className="series-game-pill" style={{ padding: "2px 10px", borderRadius: 999, background: "#1f2233", color: "#fff", fontSize: 12, fontFamily: "Compacta Std Bold, sans-serif" }}>
+          SERIES {state.seriesNumber || 1} · GAME {state.gameNumber || 1} | {state.teams.blue.name} vs {state.teams.red.name} (Bo{state.score?.bestOf || 5})
+        </span>
+        <input type="number" className="input" style={{ width: 50 }} value={state.seriesNumber || 1} onChange={(e) => update((s) => { s.seriesNumber = Math.max(1, Number(e.target.value) || 1); return s; })} />
+        <button className="btn small ghost" onClick={() => update((s) => { s.gameNumber = Math.max(1, (s.gameNumber || 1) - 1); return s; })}>-</button>
+        <input type="number" className="input" style={{ width: 50 }} value={state.gameNumber || 1} onChange={(e) => update((s) => { s.gameNumber = Math.max(1, Number(e.target.value) || 1); return s; })} />
+        <button className="btn small ghost" onClick={() => update((s) => { s.gameNumber = (s.gameNumber || 1) + 1; return s; })}>+</button>
+      </div>
+      {!locked && (
+        <div className="standby-badge" style={{ padding: "8px 12px", marginBottom: 10, borderRadius: 8, background: "rgba(148,163,184,0.12)", border: "1px solid rgba(148,163,184,0.3)", color: "#cbd5e1", fontSize: 13 }}>
+          Standby — draft still running. Start the game to unlock.
+        </div>
+      )}
+      <div className="card-head">
+        <h2>In-game</h2>
+        <div className="meta-row">
+          <input
+            className="input small-input"
+            value={state.meta.event}
+            onChange={(e) => setMeta("event", e.target.value)}
+            placeholder="Match label"
+          />
+          <input
+            className="input small-input"
+            type="number"
+            min="1"
+            value={state.meta.gameNo}
+            onChange={(e) => setMeta("gameNo", Number(e.target.value))}
+          />
+          <input
+            className="input small-input patch-input"
+            value={state.meta.patch}
+            onChange={(e) => setMeta("patch", e.target.value)}
+            placeholder="Patch"
+          />
+        </div>
+      </div>
+
+      <div className="clock-row">
+        <div className="clock-big">{clockText(ms)}</div>
+        <div className="clock-actions">
+          <button className={`btn ${running ? "warn" : "primary"}`} onClick={() => setClock(ms, !running)}>
+            {running ? "Pause" : "Start"}
+          </button>
+          <button className="btn ghost" onClick={() => setClock(0, false)}>
+            Reset
+          </button>
+          <button className="btn ghost" onClick={nextGame} title="Next game / reset draft">
+            Next Game / Reset Draft
+          </button>
+          <button className="btn ghost" onClick={() => setClock(Math.max(0, ms - 60000), running)}>
+            -1:00
+          </button>
+          <button className="btn ghost" onClick={() => setClock(ms + 60000, running)}>
+            +1:00
+          </button>
+          <input
+            className="input time-input"
+            value={draftTime}
+            onChange={(e) => setDraftTime(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && applyTime()}
+            placeholder="mm:ss"
+          />
+          <button className="btn ghost" onClick={applyTime}>
+            Set
+          </button>
+        </div>
+      </div>
+
+      <div className="dragon-row">
+        <span className="dragon-label">Dragon about to spawn</span>
+        <div className="dragon-picks">
+          {DRAGON_TYPES.map((type) => (
+            <button
+              key={type.id}
+              type="button"
+              className={`dragon-pick ${state.dragonType === type.id ? "on" : ""}`}
+              onClick={() => setDragonType(type.id)}
+              title={type.name}
+            >
+              <img src={type.icon} alt="" />
+              <span>{type.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="obj-list">
+        {state.objectives.map((obj) => {
+          const status = objectiveStatus(obj, ms, objCtx);
+          const name = obj.id === "dragon" ? `${dragon.name} Dragon` : obj.name;
+          const sides = obj.killSides || [];
+          const blueKills = sides.filter((side) => side === "blue").length;
+          const redKills = sides.filter((side) => side === "red").length;
+          return (
+            <div className="obj-row" key={obj.id}>
+              <span className="obj-code" style={{ background: obj.color }}>
+                <img src={obj.id === "dragon" ? dragon.icon : obj.icon} alt="" />
+              </span>
+              <div className="obj-info">
+                <strong>{name}</strong>
+                <span className={`obj-state ${status.kind}`}>
+                  {status.label}
+                  <span className="muted">
+                    {" "}
+                    · next spawn {clockText(spawnTimeMs(obj, objCtx))} · kills {obj.kills}
+                    {obj.kills > 0 ? ` · Blue ${blueKills} · Red ${redKills}` : ""}
+                  </span>
+                </span>
+              </div>
+              <div className="obj-actions">
+                <button className="btn small kill-blue" onClick={() => kill(obj.id, "blue")}>
+                  Blue kill
+                </button>
+                <button className="btn small kill-red" onClick={() => kill(obj.id, "red")}>
+                  Red kill
+                </button>
+                <button className="btn ghost small" onClick={() => undo(obj.id)}>
+                  Undo
+                </button>
+                <button className="btn ghost small" onClick={() => resetObjective(obj.id)}>
+                  Reset
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function SettingsPanel({ state, update, editSetup, deleteTournament }) {
+  function setCenterImage(url) {
+    update((s) => {
+      s.meta.centerImage = url;
+      return s;
+    });
+  }
+  function setCenterBg(url) {
+    update((s) => {
+      s.meta.centerBg = url;
+      return s;
+    });
+  }
+  function addSponsor() {
+    update((s) => {
+      if (s.meta.sponsors.length < 4) s.meta.sponsors.push("");
+      return s;
+    });
+  }
+  return (
+    <section className="card span-2">
+      <div className="card-head">
+        <h2>Settings</h2>
+      </div>
+
+      <div className="settings-block">
+        <h3>Tournament setup</h3>
+        <p className="muted">Edit tournament name, teams, stages, and schedule.</p>
+        <button className="btn ghost small" onClick={editSetup}>
+          Edit setup
+        </button>
+      </div>
+
+      <div className="settings-block">
+        <h3>Draft branding</h3>
+        <p className="muted">
+          Center background: use 240 × 220 px (the center box at 1600×900). Portrait art also fits; it is cropped to
+          fill. Keep logos and text away from the edges.
+        </p>
+        <div className="branding-row">
+          <span className="muted center-logo-label">Center logo</span>
+          <SlotIcon icon={state.meta.centerImage} onChange={setCenterImage} />
+          <span className="muted center-logo-label">Center background</span>
+          <SlotIcon icon={state.meta.centerBg} onChange={setCenterBg} />
+        </div>
+        <div className="sponsor-row">
+          <span className="muted">Sponsors</span>
+          {state.meta.sponsors.map((url, i) => (
+            <SlotIcon key={`sponsor-${i}`} icon={url} onChange={(next) => setSponsor(i, next)} />
+          ))}
+          {state.meta.sponsors.length < 4 && (
+            <button className="btn ghost small" onClick={addSponsor}>
+              + Add sponsor
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="settings-block danger">
+        <h3>Delete tournament</h3>
+        <p className="muted">Remove this tournament from the list and return to leagues.</p>
+        <button className="btn ghost small" onClick={deleteTournament}>
+          Delete tournament
+        </button>
+      </div>
+    </section>
+  );
+}
