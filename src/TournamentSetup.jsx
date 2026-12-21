@@ -528,120 +528,188 @@ export function TournamentSetup({ state, update }) {
     setEditingIndex(null);
   }
 
-  const stepNames = ["1. Details", "2. Teams", "3. Schedule"];
+  const stepNames = ["Details", "Teams", "Schedule"];
+  const inputStyle = { background: "#1B1D29", border: "1px solid rgba(255, 255, 255, 0.12)", borderRadius: 8, color: "#fff", height: 42, padding: "0 12px", width: "100%", boxSizing: "border-box" };
+  const cardStyle = { background: "#141621", border: "1px solid rgba(255, 255, 255, 0.12)", borderRadius: 12, padding: 24 };
+  const labelStyle = { display: "block", fontSize: 12, letterSpacing: 0.5, textTransform: "uppercase", color: "#9CA3AF", marginBottom: 6 };
 
   return (
-    <div className="setup">
-      <header className="hub-head">
-        <div>
-          <h1>Tournament setup</h1>
-          <p className="hub-sub">Set up the tournament details, teams and schedule.</p>
-        </div>
-        <button className="btn ghost small" onClick={backToModes}>
-          Change mode
-        </button>
-      </header>
-
-      <div className="setup-steps">
-        {stepNames.map((label, i) => (
+    <div className="dash setup-page" style={{ display: "block", background: "#12141F", minHeight: "100vh" }}>
+      <div className="dash-main" style={{ marginLeft: 0 }}>
+        <header className="dash-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 28px", borderBottom: "1px solid rgba(255, 255, 255, 0.12)", background: "#141621" }}>
+          <div>
+            <div className="dash-brand" style={{ marginBottom: 4 }}>WILD RIFT</div>
+            <h1 className="dash-title" style={{ margin: 0 }}>WILD RIFT — OVERLAY HUB</h1>
+          </div>
           <button
-            key={label}
-            className={`setup-step ${i === step ? "on" : ""}`}
-            onClick={() => setStep(i)}
+            type="button"
+            className="btn small ghost"
+            onClick={backToModes}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, border: "1px solid rgba(255,255,255,0.12)", background: "#1B1D29", color: "#fff", borderRadius: 8, padding: "8px 14px" }}
+            title="Exit setup and return to Leagues"
           >
-            {label}
+            <span aria-hidden="true">←</span> Exit
           </button>
-        ))}
-      </div>
+        </header>
+
+        <div className="dash-content" style={{ padding: "24px 28px", maxWidth: 1280, margin: "0 auto", boxSizing: "border-box" }}>
+          <div style={{ marginBottom: 20 }}>
+            <h2 style={{ margin: "0 0 4px", fontSize: 28, letterSpacing: 1, textTransform: "uppercase" }}>Tournament Setup</h2>
+            <p className="hub-sub" style={{ margin: 0 }}>Set up the tournament details, teams and schedule.</p>
+          </div>
+
+          {/* Stepper progress bar */}
+          <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 24, background: "#141621", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 12, padding: "14px 20px" }}>
+            {stepNames.map((label, i) => {
+              const active = i === step;
+              const done = i < step;
+              return (
+                <div key={label} style={{ display: "flex", alignItems: "center", flex: i < stepNames.length - 1 ? 1 : "0 0 auto" }}>
+                  <button
+                    type="button"
+                    onClick={() => setStep(i)}
+                    style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", cursor: "pointer", color: "#fff", padding: 0 }}
+                  >
+                    <span style={{
+                      width: 30, height: 30, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center",
+                      fontSize: 13, fontWeight: 700,
+                      background: active || done ? "#EF4444" : "#1B1D29",
+                      border: active ? "2px solid #FCA5A5" : "1px solid rgba(255,255,255,0.12)",
+                      color: "#fff",
+                    }}>
+                      {done ? "✓" : i + 1}
+                    </span>
+                    <span style={{ fontSize: 14, fontWeight: active ? 700 : 500, color: active || done ? "#fff" : "#9CA3AF", textTransform: "uppercase", letterSpacing: 0.5 }}>{label}</span>
+                  </button>
+                  {i < stepNames.length - 1 && (
+                    <div style={{ flex: 1, height: 2, margin: "0 16px", background: done ? "#EF4444" : "rgba(255,255,255,0.12)" }} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
       {step === 0 && (
-        <section className="card">
-          <h2>Tournament details</h2>
-          <div className="setup-field">
-            <label className="muted">Tournament name</label>
-            <input
-              className="input"
-              value={t.name}
-              onChange={(e) => setTournament({ name: e.target.value })}
-              placeholder="For example: Wild Rift Open"
-              maxLength={40}
-            />
-          </div>
+        <section className="card" style={cardStyle}>
+          <h2 style={{ margin: "0 0 18px", textTransform: "uppercase", letterSpacing: 1 }}>Tournament Details</h2>
 
-          <div className="setup-field">
-            <label className="muted">Tournament default logo</label>
-            <div className="setup-logo-row">
-              <SlotIcon icon={t.logo} onChange={(url) => setTournament({ logo: url })} />
-              <span className="muted">Used for teams that do not have a logo.</span>
-            </div>
-          </div>
-
-          <div className="setup-field">
-            <label className="muted">Schedule / Timeline</label>
-            <div className="setup-dates">
-              <div>
-                <span className="muted small">Start Date & Time</span>
-                <input
-                  className="input"
-                  type="datetime-local"
-                  value={t.startDate || ""}
-                  onChange={(e) => setTournament({ startDate: e.target.value })}
-                />
-              </div>
-              <div>
-                <span className="muted small">End Date & Time</span>
-                <input
-                  className="input"
-                  type="datetime-local"
-                  value={t.endDate || ""}
-                  onChange={(e) => setTournament({ endDate: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="setup-field">
-            <label className="muted">Number of Teams</label>
-            <div className="team-count-presets">
-              {[4, 8, 12, 16].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={`btn small ${t.teamCount === n ? "primary" : "ghost"}`}
-                  onClick={() => setTeamCount(n)}
-                >
-                  {n}
-                </button>
-              ))}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+            <div>
+              <label style={labelStyle}>Tournament Name</label>
               <input
-                className="input time-input"
-                type="number"
-                min="2"
-                max="32"
-                value={t.teamCount}
-                onChange={(e) => setTeamCount(e.target.value)}
-                placeholder="Custom"
+                className="input"
+                style={inputStyle}
+                value={t.name}
+                onChange={(e) => setTournament({ name: e.target.value })}
+                placeholder="For example: Wild Rift Open"
+                maxLength={40}
               />
             </div>
+
+            <div>
+              <label style={labelStyle}>Tournament Default Logo</label>
+              <div className="setup-logo-row" style={{ display: "flex", alignItems: "center", gap: 12, background: "#1B1D29", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: "6px 12px", minHeight: 42 }}>
+                <SlotIcon icon={t.logo} onChange={(url) => setTournament({ logo: url })} />
+                <span className="muted" style={{ fontSize: 12 }}>Used for teams without a logo.</span>
+              </div>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Start Date &amp; Time</label>
+              <input
+                className="input"
+                style={inputStyle}
+                type="datetime-local"
+                value={t.startDate || ""}
+                onChange={(e) => setTournament({ startDate: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>End Date &amp; Time</label>
+              <input
+                className="input"
+                style={inputStyle}
+                type="datetime-local"
+                value={t.endDate || ""}
+                onChange={(e) => setTournament({ endDate: e.target.value })}
+              />
+            </div>
+
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label style={labelStyle}>Number of Teams</label>
+              <div className="team-count-presets" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {[4, 8, 12, 16].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setTeamCount(n)}
+                    style={{
+                      minWidth: 56, height: 40, borderRadius: 8, cursor: "pointer", fontSize: 14, fontWeight: 700,
+                      border: t.teamCount === n ? "1px solid #EF4444" : "1px solid rgba(255,255,255,0.12)",
+                      background: t.teamCount === n ? "#EF4444" : "#1B1D29",
+                      color: "#fff",
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <input
+                  className="input time-input"
+                  style={{ ...inputStyle, width: 100, marginLeft: 8 }}
+                  type="number"
+                  min="2"
+                  max="32"
+                  value={t.teamCount}
+                  onChange={(e) => setTeamCount(e.target.value)}
+                  placeholder="Custom"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="setup-field">
-            <label className="muted">Tournament Stages & Format</label>
-            <p className="hint">Toggle each stage on or off, then choose its format.</p>
-            <div className="stage-list">
+          <div style={{ marginTop: 22 }}>
+            <label style={labelStyle}>Tournament Stages &amp; Format</label>
+            <p className="hint" style={{ fontSize: 12, color: "#9CA3AF", marginTop: 0 }}>Toggle each stage on or off, then choose its format.</p>
+            <div className="stage-list" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {STAGE_LABELS.map(([key, label]) => {
                 const stage = t.stages[key] || { on: false, format: "single", other: "" };
                 return (
-                  <div className={`stage-block ${stage.on ? "on" : ""}`} key={key}>
-                    <label className="check-item">
-                      <input type="checkbox" checked={Boolean(stage.on)} onChange={(e) => setStage(key, e.target.checked)} />
-                      <span>{label}</span>
-                    </label>
+                  <div
+                    className={`stage-block ${stage.on ? "on" : ""}`}
+                    key={key}
+                    style={{
+                      background: "#1B1D29",
+                      border: stage.on ? "1px solid rgba(239, 68, 68, 0.55)" : "1px solid rgba(255, 255, 255, 0.12)",
+                      borderRadius: 10,
+                      padding: "12px 16px",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                      <span style={{ fontWeight: 600, letterSpacing: 0.3 }}>{label}</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(stage.on)}
+                        aria-label={`Toggle ${label}`}
+                        onClick={() => setStage(key, !stage.on)}
+                        style={{
+                          position: "relative", width: 46, height: 26, borderRadius: 999, border: "none", cursor: "pointer", flexShrink: 0,
+                          background: stage.on ? "#EF4444" : "#374151", transition: "background 0.2s",
+                        }}
+                      >
+                        <span style={{
+                          position: "absolute", top: 3, left: stage.on ? 23 : 3, width: 20, height: 20, borderRadius: "50%",
+                          background: "#fff", transition: "left 0.2s", boxShadow: "0 1px 3px rgba(0,0,0,0.4)",
+                        }} />
+                      </button>
+                    </div>
                     {stage.on && (
-                      <div className="stage-format">
-                        <span className="wiz-label">Format</span>
+                      <div className="stage-format" style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                        <span className="wiz-label" style={{ fontSize: 12, color: "#9CA3AF", textTransform: "uppercase" }}>Format</span>
                         <select
                           className="input stage-format-select"
+                          style={{ ...inputStyle, maxWidth: 280 }}
                           value={stage.format}
                           onChange={(e) => setStageFormat(key, e.target.value)}
                         >
@@ -654,6 +722,7 @@ export function TournamentSetup({ state, update }) {
                         {stage.format === "other" && (
                           <input
                             className="input"
+                            style={{ ...inputStyle, maxWidth: 240 }}
                             value={stage.other}
                             onChange={(e) => setStageOther(key, e.target.value)}
                             placeholder="Type the format"
@@ -668,12 +737,16 @@ export function TournamentSetup({ state, update }) {
             </div>
           </div>
 
-          <div className="setup-actions">
+          <div className="setup-actions" style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 24 }}>
             <button className="btn ghost" onClick={skip}>
               Skip for now
             </button>
-            <button className="btn primary" onClick={saveAndContinue}>
-              Save & Continue to Teams
+            <button
+              className="btn primary"
+              onClick={saveAndContinue}
+              style={{ background: "#EF4444", borderColor: "#EF4444", color: "#fff" }}
+            >
+              Save &amp; Continue to Teams
             </button>
           </div>
         </section>
@@ -1018,6 +1091,8 @@ export function TournamentSetup({ state, update }) {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
