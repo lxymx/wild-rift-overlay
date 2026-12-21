@@ -55,31 +55,31 @@ export default function PostGameOverlay() {
     <div style={{ width: 1920, height: 1080, overflow: "hidden", position: "relative", background: "transparent", fontFamily: font, color: "#fff" }}>
       <style>{`html, body, #root { background: transparent !important; }`}</style>
 
-      <div style={{ position: "absolute", top: 12, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>{matchIndicator(state)}</div>
-      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: "24px 60px", boxSizing: "border-box" }}>
-        {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 60, height: 150, flexShrink: 0 }}>
-          {/* Left team */}
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 24 }}>
-            {blue.logo ? <img src={blue.logo} alt="" style={{ width: 96, height: 96, objectFit: "contain", filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }} /> : null}
-            <span style={{ fontSize: 88, lineHeight: 1, textShadow: shadow }}>{blue.tag || "BLUE"} {blue.result || "LOSS"}</span>
-            <span style={{ fontSize: 110, lineHeight: 1, textShadow: shadow }}>{blue.score ?? 0}</span>
-          </div>
-          {/* Center */}
-          <div style={{ width: 240, textAlign: "center" }}>
-            <div style={{ fontSize: 28, letterSpacing: 2, textShadow: shadow }}>GAME TIME</div>
-            <div style={{ fontSize: 92, lineHeight: 1, textShadow: shadow }}>{blue.gameTime || red.gameTime || "00:00"}</div>
-          </div>
-          {/* Right team */}
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 24 }}>
-            <span style={{ fontSize: 110, lineHeight: 1, textShadow: shadow }}>{red.score ?? 0}</span>
-            <span style={{ fontSize: 88, lineHeight: 1, textShadow: shadow }}>{red.tag || "RED"} {red.result || "WIN"}</span>
-            {red.logo ? <img src={red.logo} alt="" style={{ width: 96, height: 96, objectFit: "contain", filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }} /> : null}
-          </div>
+      <div style={{ position: "absolute", top: 162, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>{matchIndicator(state)}</div>
+      {/* Solid top header bar (full width) */}
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 150, display: "flex", alignItems: "stretch", zIndex: 10 }}>
+        {/* Left team panel */}
+        <div style={{ flex: 1, background: "linear-gradient(90deg, #F7D9A0 0%, #F6C27A 100%)", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 24, padding: "0 32px", color: "#2A1A1A" }}>
+          {blue.logo ? <img src={blue.logo} alt="" style={{ width: 96, height: 96, objectFit: "contain" }} /> : null}
+          <span style={{ fontSize: 88, lineHeight: 1 }}>{blue.tag || "BLUE"} {blue.result || "LOSS"}</span>
+          <span style={{ fontSize: 110, lineHeight: 1 }}>{blue.score ?? 0}</span>
         </div>
+        {/* Center white box */}
+        <div style={{ width: 260, background: "#fff", color: "#1A1A1A", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ fontSize: 28, letterSpacing: 2 }}>GAME TIME</div>
+          <div style={{ fontSize: 92, lineHeight: 1 }}>{blue.gameTime || red.gameTime || "00:00"}</div>
+        </div>
+        {/* Right team panel */}
+        <div style={{ flex: 1, background: "linear-gradient(90deg, #F6C27A 0%, #F48FB1 100%)", display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 24, padding: "0 32px", color: "#2A1A1A" }}>
+          <span style={{ fontSize: 110, lineHeight: 1 }}>{red.score ?? 0}</span>
+          <span style={{ fontSize: 88, lineHeight: 1 }}>{red.tag || "RED"} {red.result || "WIN"}</span>
+          {red.logo ? <img src={red.logo} alt="" style={{ width: 96, height: 96, objectFit: "contain" }} /> : null}
+        </div>
+      </div>
 
-        {/* Body */}
-        <div style={{ flex: 1, display: "flex", paddingTop: 10 }}>
+      {/* Transparent body below header */}
+      <div style={{ position: "absolute", left: 0, right: 0, top: 150, bottom: 0, display: "flex", flexDirection: "column", padding: "24px 60px", boxSizing: "border-box", background: "transparent" }}>
+        <div style={{ flex: 1, display: "flex" }}>
           {/* Left: GOLD */}
           <div style={{ flex: 1, display: "flex", flexDirection: "column", paddingRight: 24 }}>
             <div style={{ textAlign: "center", fontSize: 56, letterSpacing: 1, textShadow: shadow, marginBottom: 14 }}>GOLD</div>
