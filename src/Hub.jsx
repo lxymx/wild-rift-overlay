@@ -1379,8 +1379,83 @@ function BracketEditor({ state, update }) {
   );
 }
 
+function pullPostgameFromMatch(s) {
+  const pg = s.postgame || {};
+  const manual = pg.manual || {};
+  const m = (side, key) => Boolean(manual?.[side]?.[key]);
+  const out = { ...pg, manual };
+  const tournamentTeams = Array.isArray(s.tournament?.teams) ? s.tournament.teams : [];
+
+  for (const side of ["blue", "red"]) {
+    const team = s.teams?.[side] || {};
+    const prev = pg[side] || {};
+    const matchTeam = tournamentTeams.find((t) => t && (t.name === team.name || (t.tag && t.name && t.name.startsWith(t.tag))));
+    const tag = matchTeam?.tag || (team.name || (side === "blue" ? "BLUE" : "RED")).slice(0, 4).toUpperCase();
+    const picks = Array.isArray(team.picks) ? team.picks : [];
+    const bans = Array.isArray(team.bans) ? team.bans : [];
+    const prevPlayers = Array.isArray(prev.players) ? prev.players : [];
+    const players = Array.from({ length: 5 }, (_, i) => {
+      const pick = picks[i] || {};
+      const old = prevPlayers[i] || {};
+      const ign = m(side, `p${i}ign`) ? (old.ign || "") : (pick.player || old.ign || "");
+      const champion = m(side, `p${i}champ`) ? (old.champion || "") : (pick.icon || old.champion || "");
+      return { ign, champion, damage: Number(old.damage) || 0 };
+    });
+    const prevBans = Array.isArray(prev.bans) ? prev.bans : [];
+    const banList = Array.from({ length: 5 }, (_, i) => {
+      if (m(side, `ban${i}`)) return prevBans[i] || "";
+      return bans[i]?.icon || prevBans[i] || "";
+    });
+    const stats = { ...(prev.stats || {}) };
+    const countSide = (id) => {
+      const obj = (s.objectives || []).find((o) => o.id === id);
+      if (!obj) return 0;
+      const sides = Array.isArray(obj.killSides) ? obj.killSides : [];
+      return sides.filter((x) => x === side).length;
+    };
+    if (!m(side, "riftHeralds")) stats.riftHeralds = String(countSide("herald"));
+    if (!m(side, "dragons")) stats.dragons = String(countSide("dragon"));
+    if (!m(side, "barons")) stats.barons = String(countSide("baron"));
+    if (!m(side, "elderDragons")) stats.elderDragons = String(countSide("elder"));
+    stats.kda = stats.kda || "0/0/0";
+    if (stats.towers === undefined) stats.towers = "0";
+    const sumGold = players.reduce((sum, p) => sum + (Number(p.damage) || 0), 0);
+    stats.gold = (prev.autoGold === false || m(side, "gold")) ? (stats.gold || "0") : String(sumGold);
+
+    out[side] = {
+      ...prev,
+      tag: m(side, "tag") ? (prev.tag || "") : tag,
+      logo: m(side, "logo") ? (prev.logo || "") : (team.logo || prev.logo || ""),
+      color: m(side, "color") ? (prev.color || "") : (matchTeam?.color || team.banColor || prev.color || ""),
+      score: m(side, "score") ? (prev.score ?? 0) : (s.score?.[side] ?? prev.score ?? 0),
+      gameTime: m(side, "gameTime") ? (prev.gameTime || "") : clockText(gameMs(s.clock)),
+      players,
+      bans: banList,
+      stats,
+      autoGold: prev.autoGold !== false && !m(side, "gold"),
+    };
+  }
+  out.syncedAt = Date.now();
+  return out;
+}
+
 function PostGameEditor({ state, update }) {
   const pg = state.postgame || {};
+  const initedRef = useRef(false);
+
+  function runSync() {
+    update((s) => {
+      s.postgame = pullPostgameFromMatch(s);
+      return s;
+    });
+  }
+
+  useEffect(() => {
+    if (initedRef.current) return;
+    initedRef.current = true;
+    if (!pg.syncedAt) runSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function ensure(side) {
     const cur = pg[side] || {};
@@ -1390,7 +1465,7 @@ function PostGameEditor({ state, update }) {
     return {
       tag: cur.tag || "",
       score: cur.score ?? 0,
-      result: cur.result || "WIN",
+      result: cur.result || (side === "blue" ? "LOSS" : "WIN"),
       gameTime: cur.gameTime || "",
       logo: cur.logo || "",
       color: cur.color || "",
@@ -1408,11 +1483,26 @@ function PostGameEditor({ state, update }) {
     };
   }
 
+  function markManual(s, side, key) {
+    if (!s.postgame.manual) s.postgame.manual = {};
+    if (!s.postgame.manual[side]) s.postgame.manual[side] = {};
+    s.postgame.manual[side][key] = true;
+  }
+
   function updateSide(side, patch) {
     update((s) => {
       if (!s.postgame) s.postgame = {};
       const cur = s.postgame[side] || {};
       s.postgame[side] = { ...cur, ...patch };
+      for (const key of Object.keys(patch)) {
+        if (["result", "score"].includes(key)) continue;
+        markManual(s, side, key);
+      }
+      if (patch.result) {
+        const other = side === "blue" ? "red" : "blue";
+        s.postgame[other] = { ...(s.postgame[other] || {}), result: patch.result === "WIN" ? "LOSS" : "WIN" };
+      }
+      if (patch.score !== undefined) markManual(s, side, "score");
       return s;
     });
   }
@@ -1423,6 +1513,15 @@ function PostGameEditor({ state, update }) {
       if (!s.postgame[side]) s.postgame[side] = {};
       if (!Array.isArray(s.postgame[side].players)) s.postgame[side].players = Array.from({ length: 5 }, () => ({ ign: "", champion: "", damage: 0 }));
       s.postgame[side].players[idx] = { ...s.postgame[side].players[idx], ...patch };
+      if (patch.ign !== undefined) markManual(s, side, `p${idx}ign`);
+      if (patch.champion !== undefined) markManual(s, side, `p${idx}champ`);
+      if (patch.damage !== undefined) {
+        const sum = s.postgame[side].players.reduce((acc, p) => acc + (Number(p.damage) || 0), 0);
+        const cur = s.postgame[side];
+        if (cur.autoGold !== false) {
+          cur.stats = { ...(cur.stats || {}), gold: String(sum) };
+        }
+      }
       return s;
     });
   }
@@ -1433,6 +1532,7 @@ function PostGameEditor({ state, update }) {
       if (!s.postgame[side]) s.postgame[side] = {};
       if (!Array.isArray(s.postgame[side].bans)) s.postgame[side].bans = Array.from({ length: 5 }, () => "");
       s.postgame[side].bans[idx] = val;
+      markManual(s, side, `ban${idx}`);
       return s;
     });
   }
@@ -1443,6 +1543,8 @@ function PostGameEditor({ state, update }) {
       if (!s.postgame[side]) s.postgame[side] = {};
       if (!s.postgame[side].stats) s.postgame[side].stats = {};
       s.postgame[side].stats[key] = val;
+      if (key === "gold") s.postgame[side].autoGold = false;
+      markManual(s, side, key);
       return s;
     });
   }
@@ -1475,7 +1577,10 @@ function PostGameEditor({ state, update }) {
 
   return (
     <div>
-      <h2 className="dash-view-title">Post-Game Control</h2>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <h2 className="dash-view-title" style={{ margin: 0 }}>Post-Game Control</h2>
+        <button type="button" className="btn small primary" onClick={runSync}>Sync from Draft &amp; In-Game</button>
+      </div>
       <div style={{ marginBottom: 12, display: "flex", gap: 8 }}>
         <label style={{ fontSize: 12 }}>Center Logo URL
           <input className="input" value={pg.centerLogo || ""} onChange={(e) => updateTop({ centerLogo: e.target.value })} />
@@ -1513,10 +1618,13 @@ function PostGameEditor({ state, update }) {
             </div>
             <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Players (5)</div>
             {data.players.map((p, i) => (
-              <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 80px", gap: 6, marginBottom: 6 }}>
+              <div key={i} style={{ display: "grid", gridTemplateColumns: "36px 1fr 1fr 80px", gap: 6, marginBottom: 6, alignItems: "center" }}>
+                <div style={{ width: 36, height: 36, background: "#0b0d14", overflow: "hidden" }}>
+                  {p.champion ? <img src={p.champion} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                </div>
                 <input className="input" placeholder="IGN" value={p.ign || ""} onChange={(e) => updatePlayer(key, i, { ign: e.target.value })} />
                 <input className="input" placeholder="Champion portrait URL" value={p.champion || ""} onChange={(e) => updatePlayer(key, i, { champion: e.target.value })} />
-                <input type="number" className="input" placeholder="Damage" value={p.damage || 0} onChange={(e) => updatePlayer(key, i, { damage: Number(e.target.value) })} />
+                <input type="number" className="input" placeholder="Gold" value={p.damage || 0} onChange={(e) => updatePlayer(key, i, { damage: Number(e.target.value) })} />
               </div>
             ))}
             <div style={{ fontWeight: 600, fontSize: 12, margin: "8px 0 4px" }}>Game Stats</div>
@@ -1529,7 +1637,12 @@ function PostGameEditor({ state, update }) {
             <div style={{ fontWeight: 600, fontSize: 12, margin: "8px 0 4px" }}>Bans (5)</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
               {data.bans.map((b, i) => (
-                <input key={i} className="input" placeholder="Ban URL" value={b || ""} onChange={(e) => updateBan(key, i, e.target.value)} />
+                <div key={i}>
+                  <div style={{ width: "100%", aspectRatio: "1 / 1", background: "#0b0d14", overflow: "hidden", marginBottom: 4 }}>
+                    {b ? <img src={b} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                  </div>
+                  <input className="input" placeholder="Ban URL" value={b || ""} onChange={(e) => updateBan(key, i, e.target.value)} />
+                </div>
               ))}
             </div>
           </div>
