@@ -20,14 +20,12 @@ import { baseStageMatches, computePipeline, feedPlaceholder } from "../shared/pi
 import { DeleteTournamentModal, ModeSelect, TournamentSetup, TournamentTeamsPanel, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
 import { ScheduleControl } from "./ScheduleOverlay.jsx";
 import { CastersPanel } from "./CastersOverlay.jsx";
+import { OverlayCards } from "./OverlayCards.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
 import { useNow } from "./useNow.js";
 
 const DRAFT_PATH = "/overlay/draft";
-const GAME_PATH = "/overlay/game";
-const BRACKET_PATH = "/overlay/bracket";
-const SCHEDULE_PATH = "/overlay/schedule";
 
 // Champion name -> portrait URL, the same lookup that the Draft overlay uses.
 // Plain URLs and data URLs pass through as they are.
@@ -38,18 +36,7 @@ function resolveChampionPortrait(value, kind = "square") {
   return championIcon(raw, kind);
 }
 
-function openWindow(path) {
-  const name = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
-  window.open(path, name, "width=1600,height=900");
-}
-
 // Bracket overlay links: one page for each chosen stage.
-const BRACKET_STAGES = [
-  ["playIns", "Play-ins"],
-  ["group", "Group stage"],
-  ["swiss", "Swiss stage"],
-  ["playoffs", "Playoffs"],
-];
 const BRACKET_PARAM = { playIns: "playIns", group: "groupStage", swiss: "swiss", playoffs: "playoffs" };
 
 // Champion stats, counted automatically: picks and bans when a slot is locked,
@@ -537,11 +524,11 @@ function HubPage({ state, update, connected }) {
                   <option value="classic">Classic</option>
                 </select>
               </div>
-              <OverlayLinks state={state} update={update} />
-              <CastersPanel state={state} update={update} />
+              <OverlayCards state={state} update={update} />
               <p className="muted overlay-foot">
                 Add to OBS as Browser Sources (1920×1080, transparent background).
               </p>
+              <CastersPanel state={state} update={update} />
             </section>
           )}
 
@@ -679,140 +666,7 @@ function TournamentPanel({ state, update, onOpenMatch }) {
   );
 }
 
-function OverlayLinks({ state, update }) {
-  const [copied, setCopied] = useState("");
-  const origin = window.location.origin;
-  const bracketStages = BRACKET_STAGES.filter(([key]) => state.tournament?.stages?.[key]?.on);
 
-  function toggle(key) {
-    update((s) => {
-      s.show[key] = !s.show[key];
-      return s;
-    });
-  }
-
-  function toggleButton(key, label) {
-    const on = state.show[key];
-    return (
-      <button className={`btn small ${on ? "primary" : "ghost"}`} onClick={() => toggle(key)}>
-        {on ? `${label}: on` : `${label}: off`}
-      </button>
-    );
-  }
-
-  async function copy(path, label) {
-    try {
-      await navigator.clipboard.writeText(new URL(path, origin).href);
-      setCopied(label);
-      setTimeout(() => setCopied(""), 1500);
-    } catch {
-      setCopied("");
-    }
-  }
-
-  return (
-    <section className="card span-2">
-      <h2>Overlays</h2>
-      <div className="link-row">
-        <div>
-          <strong>Draft overlay</strong>
-          <span className="muted">Pick and ban board</span>
-        </div>
-        <div className="link-actions">
-          {toggleButton("draft", "Show")}
-          <button className="btn" onClick={() => openWindow(DRAFT_PATH)}>
-            Open window
-          </button>
-          <button className="btn ghost" onClick={() => copy(DRAFT_PATH, "draft")}>
-            Copy OBS URL
-          </button>
-        </div>
-      </div>
-      <div className="link-row">
-        <div>
-          <strong>In-game overlay</strong>
-          <span className="muted">Clock and objectives</span>
-        </div>
-        <div className="link-actions">
-          {toggleButton("game", "Show")}
-          <button className="btn" onClick={() => openWindow(GAME_PATH)}>
-            Open window
-          </button>
-          <button className="btn ghost" onClick={() => copy(GAME_PATH, "game")}>
-            Copy OBS URL
-          </button>
-        </div>
-      </div>
-      {bracketStages.length === 0 ? (
-        <div className="link-row">
-          <div>
-            <strong>Bracket overlay</strong>
-            <span className="muted">Tournament bracket graphic. It has no on/off; reload the page to play the animation again.</span>
-          </div>
-          <div className="link-actions">
-            <button className="btn" onClick={() => openWindow(BRACKET_PATH)}>
-              Open window
-            </button>
-            <button className="btn ghost" onClick={() => copy(BRACKET_PATH, "bracket")}>
-              Copy OBS URL
-            </button>
-          </div>
-        </div>
-      ) : (
-        bracketStages.map(([key, label]) => {
-          const path = `${BRACKET_PATH}?stage=${BRACKET_PARAM[key] || key}`;
-          return (
-            <div className="link-row" key={key}>
-              <div>
-                <strong>{label} bracket</strong>
-                <span className="muted">
-                  Bracket overlay for this stage. It has no on/off; reload the page to play the animation again.
-                </span>
-              </div>
-              <div className="link-actions">
-                <button className="btn" onClick={() => openWindow(path)}>
-                  Open window
-                </button>
-                <button className="btn ghost" onClick={() => copy(path, `${label} bracket`)}>
-                  Copy OBS URL
-                </button>
-              </div>
-            </div>
-          );
-        })
-      )}
-      <div className="link-row">
-        <div>
-          <strong>Post-Game overlay</strong>
-          <span className="muted">Post-game result and player gold breakdown.</span>
-        </div>
-        <div className="link-actions">
-          <button className="btn" onClick={() => openWindow("/overlay/postgame")}>
-            Open window
-          </button>
-          <button className="btn ghost" onClick={() => copy("/overlay/postgame", "postgame")}>
-            Copy OBS URL
-          </button>
-        </div>
-      </div>
-      <div className="link-row">
-        <div>
-          <strong>Schedule overlay</strong>
-          <span className="muted">Today's schedule / today's matches board. Pick matches in the Schedule tab.</span>
-        </div>
-        <div className="link-actions">
-          <button className="btn" onClick={() => openWindow(SCHEDULE_PATH)}>
-            Open window
-          </button>
-          <button className="btn ghost" onClick={() => copy(SCHEDULE_PATH, "schedule")}>
-            Copy OBS URL
-          </button>
-        </div>
-      </div>
-      {copied && <p className="copied">Copied the {copied} overlay link.</p>}
-    </section>
-  );
-}
 
 export function DraftControl({ state, update }) {
   const [seconds, setSeconds] = useState(() => String(Math.round((state.timer.baseMs || 30000) / 1000)));

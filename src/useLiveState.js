@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Reads the shared state from the Node server, keeps it live over SSE,
-// and posts changes back (debounced).
+// and posts changes back (debounced). Inside the Overlays tab previews
+// (?embed=1) it polls instead of opening an SSE stream, so many preview
+// iframes do not use up the browser connection limit.
 export function useLiveState() {
   const [state, setState] = useState(null);
   const [connected, setConnected] = useState(false);
@@ -10,11 +12,38 @@ export function useLiveState() {
   const savingRef = useRef(false);
   const timerRef = useRef(null);
 
-  const mode = new URLSearchParams(window.location.search).get("mode") === "test" ? "test" : "live";
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("mode") === "test" ? "test" : "live";
+  const embed = params.get("embed") === "1";
   const qs = mode === "test" ? "?mode=test" : "";
 
   useEffect(() => {
     let alive = true;
+
+    if (embed) {
+      const pull = () =>
+        fetch("/api/state" + qs)
+          .then((r) => r.json())
+          .then((s) => {
+            if (!alive || !s) return;
+            if (s.rev >= revRef.current) {
+              revRef.current = s.rev;
+              stateRef.current = s;
+              setState(s);
+            }
+            setConnected(true);
+          })
+          .catch(() => {
+            if (alive) setConnected(false);
+          });
+      pull();
+      const poll = setInterval(pull, 1500);
+      return () => {
+        alive = false;
+        clearInterval(poll);
+        clearTimeout(timerRef.current);
+      };
+    }
 
     fetch("/api/state" + qs)
       .then((r) => r.json())

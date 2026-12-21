@@ -27,6 +27,7 @@ export default function PostGameOverlay() {
   const { state } = useLiveState();
   if (!state) return null;
 
+  const visible = state.show?.postgame !== false;
   const pg = state.postgame || {};
   const blue = pg.blue || {};
   const red = pg.red || {};
@@ -61,7 +62,7 @@ export default function PostGameOverlay() {
   const redColor = red.color || "#ff4655";
 
   return (
-    <div style={{ width: 1920, height: 1080, overflow: "hidden", position: "relative", background: "transparent", fontFamily: font, color: "#fff" }}>
+    <div style={{ width: 1920, height: 1080, overflow: "hidden", position: "relative", background: "transparent", fontFamily: font, color: "#fff", opacity: visible ? 1 : 0, visibility: visible ? "visible" : "hidden", transition: "opacity 0.3s ease" }}>
       <style>{`html, body, #root { background: transparent !important; }`}</style>
 
       {/* Solid top header bar (full width) */}
