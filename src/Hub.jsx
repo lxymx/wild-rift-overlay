@@ -37,6 +37,7 @@ const BRACKET_STAGES = [
   ["swiss", "Swiss stage"],
   ["playoffs", "Playoffs"],
 ];
+const BRACKET_PARAM = { playIns: "playIns", group: "groupStage", swiss: "swiss", playoffs: "playoffs" };
 
 // Champion stats, counted automatically: picks and bans when a slot is locked,
 // and wins and losses when a team gets a game in the series score.
@@ -716,7 +717,7 @@ function OverlayLinks({ state, update }) {
         </div>
       ) : (
         bracketStages.map(([key, label]) => {
-          const path = `${BRACKET_PATH}?stage=${key}`;
+          const path = `${BRACKET_PATH}?stage=${BRACKET_PARAM[key] || key}`;
           return (
             <div className="link-row" key={key}>
               <div>
@@ -1347,8 +1348,8 @@ function BracketEditor({ state, update }) {
   const t = state.tournament || {};
   const teams = t.teams || [];
   const stages = t.stages || {};
-  const enabledStages = ["playIns", "group", "playoffs"].filter((k) => stages[k]?.on);
-  const stageLabels = { playIns: "Play-Ins", group: "Group Stage", playoffs: "Playoffs / Knockout" };
+  const enabledStages = ["playIns", "group", "swiss", "playoffs"].filter((k) => stages[k]?.on);
+  const stageLabels = { playIns: "Play-Ins", group: "Group Stage", swiss: "Swiss Stage", playoffs: "Playoffs / Knockout" };
   const [activeStage, setActiveStage] = useState(enabledStages[0] || "playIns");
 
   const bm = (t.bracketManual && t.bracketManual[activeStage]) || {};
@@ -1390,7 +1391,8 @@ function BracketEditor({ state, update }) {
   }
 
   const appearance = bm || {};
-  const title = appearance.title || (activeStage === "playIns" ? "PLAY-IN STAGE" : activeStage === "group" ? "GROUP STAGE" : "PLAYOFFS");
+  const defaultTitles = { playIns: "PLAY-IN STAGE", group: "GROUP STAGE", swiss: "SWISS STAGE", playoffs: "PLAYOFFS" };
+  const title = appearance.title || defaultTitles[activeStage] || "";
   const tagline = appearance.tagline || "";
   const accentMode = appearance.accentMode || "solid";
   const accentColor = appearance.accentColor || "#331C5A";
@@ -1399,7 +1401,7 @@ function BracketEditor({ state, update }) {
   const list = stageMatches();
 
   function copyUrl() {
-    const url = `${window.location.origin}/overlay/bracket?stage=${activeStage}`;
+    const url = `${window.location.origin}/overlay/bracket?stage=${BRACKET_PARAM[activeStage] || activeStage}`;
     navigator.clipboard?.writeText(url);
   }
 
@@ -1419,29 +1421,47 @@ function BracketEditor({ state, update }) {
       {/* Appearance panel */}
       <div style={{ background: "#141621", border: "1px solid #1f2233", borderRadius: 12, padding: 12, marginBottom: 12 }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>Overlay Appearance</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <label style={{ fontSize: 12 }}>Stage Title
             <input className="input" value={title} onChange={(e) => updateStage({ title: e.target.value })} />
           </label>
           <label style={{ fontSize: 12 }}>Tagline (optional)
-            <input className="input" value={tagline} onChange={(e) => updateStage({ tagline: e.target.value })} />
+            <input className="input" placeholder="Centered uppercase text in the sub-header" value={tagline} onChange={(e) => updateStage({ tagline: e.target.value })} />
           </label>
-          <label style={{ fontSize: 12 }}>Accent Mode
+          <label style={{ fontSize: 12 }}>Accent Bar Style
             <select className="input" value={accentMode} onChange={(e) => updateStage({ accentMode: e.target.value })}>
               <option value="solid">Solid Color</option>
               <option value="gradient">Gradient</option>
             </select>
           </label>
-          <label style={{ fontSize: 12 }}>Accent Color
-            <input type="color" value={accentColor} onChange={(e) => updateStage({ accentColor: e.target.value })} />
+          <label style={{ fontSize: 12 }}>Accent Bar Color
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+              <input type="color" value={accentColor} onChange={(e) => updateStage({ accentColor: e.target.value })} style={{ width: 44, height: 34, padding: 0, border: "1px solid var(--line)", borderRadius: 8, background: "transparent", cursor: "pointer" }} />
+              <span className="muted" style={{ fontFamily: "monospace" }}>{String(accentColor).toUpperCase()}</span>
+            </div>
           </label>
           {accentMode === "gradient" && (
-            <label style={{ fontSize: 12 }}>Accent Color 2
-              <input type="color" value={accentColor2} onChange={(e) => updateStage({ accentColor2: e.target.value })} />
+            <label style={{ fontSize: 12 }}>Gradient Color 2
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                <input type="color" value={accentColor2} onChange={(e) => updateStage({ accentColor2: e.target.value })} style={{ width: 44, height: 34, padding: 0, border: "1px solid var(--line)", borderRadius: 8, background: "transparent", cursor: "pointer" }} />
+                <span className="muted" style={{ fontFamily: "monospace" }}>{String(accentColor2).toUpperCase()}</span>
+              </div>
             </label>
           )}
-          <div style={{ fontSize: 12 }}>Tournament Logo
-            {t.logo ? <img src={t.logo} alt="" style={{ width: 32, height: 32, objectFit: "contain", marginLeft: 8 }} /> : <span className="muted">No logo</span>}
+          <div style={{ fontSize: 12 }}>Qualified Team (QUALIFIED box)
+            <select className="input" value={appearance.qualified ?? -1} onChange={(e) => updateStage({ qualified: Number(e.target.value) })}>
+              <option value={-1}>Auto (winner of Grand Final)</option>
+              {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || tm.tag || `Team ${ti + 1}`}</option>)}
+            </select>
+          </div>
+          <div style={{ fontSize: 12 }}>Tournament Logo (1:1 square)
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+              <div style={{ width: 58, height: 58, flex: "none", aspectRatio: "1 / 1", borderRadius: 8, border: "1px solid var(--line)", background: t.logo ? "transparent" : "#331C5A", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+                {t.logo ? <img src={t.logo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null}
+              </div>
+              <SlotIcon icon={t.logo} onChange={(url) => update((s) => { s.tournament.logo = url; return s; })} />
+              <span className="muted" style={{ fontSize: 11 }}>Transparent background, fits the square.</span>
+            </div>
           </div>
         </div>
       </div>

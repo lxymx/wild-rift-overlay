@@ -128,6 +128,7 @@ const BRACKET_STAGES = [
   ["swiss", "Swiss stage"],
   ["playoffs", "Playoffs"],
 ];
+const BRACKET_PARAM = { playIns: "playIns", group: "groupStage", swiss: "swiss", playoffs: "playoffs" };
 
 // First screen: workspace dashboard. Keeps mode selection and tournament opening logic.
 export function ModeSelect({ state, update, onOpen }) {
@@ -408,7 +409,7 @@ export function ModeSelect({ state, update, onOpen }) {
                   </div>
                 ) : (
                   bracketStages.map(([key, label]) => {
-                    const path = `${BRACKET_PATH}?stage=${key}`;
+                    const path = `${BRACKET_PATH}?stage=${BRACKET_PARAM[key] || key}`;
                     return (
                       <div className="link-row" key={key}>
                         <div>
