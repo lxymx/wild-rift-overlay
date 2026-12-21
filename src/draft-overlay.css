@@ -362,20 +362,22 @@
   }
 }
 
-/* Light gradient so the champion art stays easy to see. */
+/* Compact dark caption at the bottom of the card. The champion art above it
+   stays clear, so the portrait is never hidden behind the numbers. */
 .draft-pick-stats {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  left: 34px;
+  right: 10px;
+  bottom: 8px;
   z-index: 4;
-  width: 54%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  padding: 14px 12px 14px 14px;
-  background: linear-gradient(90deg, rgba(1, 10, 19, 0) 0%, rgba(1, 10, 19, 0.5) 34%, rgba(1, 10, 19, 0.74) 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 8px 12px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(2, 8, 15, 0.86) 0%, rgba(2, 8, 15, 0.96) 100%);
   opacity: 0;
   pointer-events: none;
 }
@@ -391,22 +393,28 @@
 .draft-stat-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   line-height: 1;
+  min-width: 0;
+}
+
+.draft-stat-row + .draft-stat-row {
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .draft-stat-row span {
-  font-size: clamp(9px, 1.15vh, 11px);
+  font-size: clamp(8px, 1.05vh, 10px);
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(240, 230, 210, 0.8);
+  color: rgba(240, 230, 210, 0.72);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
   white-space: nowrap;
 }
 
 .draft-stat-row strong {
-  font-size: clamp(17px, 2.5vh, 24px);
+  font-size: clamp(15px, 2.15vh, 20px);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
@@ -415,14 +423,15 @@
 }
 
 .draft-stat-wl {
-  margin-top: 2px;
-  font-size: clamp(14px, 2vh, 19px);
+  padding-bottom: 1px;
+  font-size: clamp(13px, 1.85vh, 17px);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
   color: #e8c67a;
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
   white-space: nowrap;
+  text-align: right;
 }
 
 @keyframes lock-fade {
