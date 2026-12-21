@@ -435,10 +435,37 @@ h2 {
   min-width: 70px;
 }
 
-.move-btn {
+.drag-handle {
   flex: none;
-  min-width: 30px;
-  padding: 0 6px;
+  width: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 15px;
+  letter-spacing: -2px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.slot.dragging {
+  opacity: 0.45;
+}
+
+.slot.drag-over {
+  border-radius: 8px;
+  background: rgba(38, 107, 197, 0.16);
+  box-shadow: 0 0 0 1px var(--blue) inset;
+}
+
+.slot > .champion-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .slot-list {

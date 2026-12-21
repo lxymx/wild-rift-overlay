@@ -85,7 +85,7 @@ After setup, the Hub shows a **Tournament** card with the schedule. Click **Load
   - Type a champion name to fill its icon. You can also upload your own icon.
   - **Lock** locks a slot. On the active pick step, locking a slot or pressing **Next** moves to the next step.
   - At a pick step that is not P1, locking P1 or pressing **Next** swaps P1 with that step's slot (for example P1 and P4). P2 and P3 stay as they are.
-  - **↑ / ↓** moves a pick up or down.
+  - Drag the **⋮⋮** handle of a pick onto another pick row on the same team to swap the champions.
 - **Center logo** and **Center background**: images for the middle of the draft overlay.
   - **Clear draft**: clears both teams and resets the draft step.
 - **Champion stats**: counted automatically. Locked picks and bans add to the counts, and the series score (+ / −) adds wins and losses for the picked champions. The overlay shows **Pick / Ban %**, **Pick Rate %** and **W-L** when a pick is locked, for 2 seconds, then the card shrinks back.

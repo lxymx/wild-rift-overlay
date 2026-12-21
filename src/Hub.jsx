@@ -763,6 +763,8 @@ export function DraftControl({ state, update }) {
   const step = state.draft.step;
   const locked = Boolean(state.isDraftLocked);
   const active = DRAFT_SEQUENCE[step];
+  const [dragPick, setDragPick] = useState(null);
+  const [dragOverPick, setDragOverPick] = useState(null);
 
   // Reset the bar for the new step. It counts down only if it was started.
   // The last step (all picks and bans done) gives 60 s to switch picks.
@@ -931,13 +933,25 @@ export function DraftControl({ state, update }) {
     });
   }
 
-  // Swap one pick with the next or previous slot inside the same team.
-  function movePick(team, index, delta) {
+  // Swap champions between two pick slots on the same team. Player names and
+  // lock buttons stay in their rows; champion stat counts stay correct.
+  function swapPicks(team, from, to) {
+    if (from === to) return;
     update((s) => {
       const picks = s.teams[team].picks;
-      const target = index + delta;
-      if (target < 0 || target >= picks.length) return s;
-      [picks[index], picks[target]] = [picks[target], picks[index]];
+      const a = picks[from];
+      const b = picks[to];
+      if (!a || !b) return s;
+      if (a.locked) countSlotLock(s, "picks", a, false);
+      if (b.locked) countSlotLock(s, "picks", b, false);
+      const name = a.name;
+      const icon = a.icon;
+      a.name = b.name;
+      a.icon = b.icon;
+      b.name = name;
+      b.icon = icon;
+      if (a.locked) countSlotLock(s, "picks", a, true);
+      if (b.locked) countSlotLock(s, "picks", b, true);
       return s;
     });
   }
@@ -1094,12 +1108,54 @@ export function DraftControl({ state, update }) {
               </button>
             </div>
             <div className="slot-list">
-              {state.teams[side].picks.map((slot, i) => (
-                <div className="slot" key={`pick-${i}`}>
+              {state.teams[side].picks.map((slot, i) => {
+                const key = `${side}:${i}`;
+                const isDragging = dragPick?.side === side && dragPick?.index === i;
+                return (
+                  <div
+                    className={`slot ${isDragging ? "dragging" : ""} ${dragOverPick === key ? "drag-over" : ""}`}
+                    key={`pick-${i}`}
+                    onDragOver={(e) => {
+                      if (!dragPick || dragPick.side !== side || dragPick.index === i) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverPick !== key) setDragOverPick(key);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) {
+                        setDragOverPick((cur) => (cur === key ? null : cur));
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragPick && dragPick.side === side && dragPick.index !== i) {
+                        swapPicks(side, dragPick.index, i);
+                      }
+                      setDragPick(null);
+                      setDragOverPick(null);
+                    }}
+                  >
+                    <span
+                      className="drag-handle"
+                      draggable={!locked}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", key);
+                        setDragPick({ side, index: i });
+                      }}
+                      onDragEnd={() => {
+                        setDragPick(null);
+                        setDragOverPick(null);
+                      }}
+                      title="Drag to swap champion"
+                      aria-label={`Drag P${i + 1} to swap champion`}
+                      role="button"
+                    >
+                      ⋮⋮
+                    </span>
                     <span className="slot-num">P{i + 1}</span>
-                    <SlotIcon icon={slot.icon} onChange={(url) => setField(side, "picks", i, { icon: url })} />
                     <input
-                      className="input"
+                      className="input champion-input"
                       value={slot.name}
                       onChange={(e) => setName(side, "picks", i, e.target.value)}
                       placeholder="Champion"
@@ -1112,30 +1168,15 @@ export function DraftControl({ state, update }) {
                       placeholder="Player"
                     />
                     <button
-                      className="btn small ghost move-btn"
-                      onClick={() => movePick(side, i, -1)}
-                      disabled={i === 0}
-                      title="Move pick up"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      className="btn small ghost move-btn"
-                      onClick={() => movePick(side, i, 1)}
-                      disabled={i === state.teams[side].picks.length - 1}
-                      title="Move pick down"
-                    >
-                      ↓
-                    </button>
-                    <button
                       className={`btn small lock-btn ${slot.locked ? "primary" : "ghost"}`}
                       onClick={() => setLock(side, "picks", i)}
                       title={slot.locked ? "Locked in" : "Not locked in"}
                     >
                       {slot.locked ? "Locked" : "Lock"}
-                  </button>
-                </div>
-              ))}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
 
             <label className="group-label">Bans</label>
@@ -1143,9 +1184,8 @@ export function DraftControl({ state, update }) {
               {state.teams[side].bans.map((slot, i) => (
                 <div className="slot" key={`ban-${i}`}>
                   <span className="slot-num">B{i + 1}</span>
-                  <SlotIcon icon={slot.icon} onChange={(url) => setField(side, "bans", i, { icon: url })} />
                   <input
-                    className="input"
+                    className="input champion-input"
                     value={slot.name}
                     onChange={(e) => setName(side, "bans", i, e.target.value)}
                     placeholder="Champion"
