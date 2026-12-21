@@ -174,9 +174,14 @@ export function emptyTournamentTeam(index = 0) {
     tag: "",
     color: TEAM_COLORS[index % TEAM_COLORS.length],
     logo: "",
+    region: "",
     coach: "",
     players: ["", "", "", "", ""],
   };
+}
+
+export function emptyScheduleOverlay() {
+  return { selected: [], title: "", tagline: "", accentColor: "", accentMode: "solid", accentColor2: "" };
 }
 
 export function emptyTournamentMatch(id = "", stage = "") {
@@ -217,6 +222,7 @@ export function emptyTournament(id = newTournamentId(), mode = "tournament") {
     schedule: [],
     playIns: { advance: 2, groups: autoPlayInGroups(8) },
     pipeline: {},
+    scheduleOverlay: emptyScheduleOverlay(),
     currentMatchId: "",
     startDate: "",
     endDate: "",
@@ -265,6 +271,56 @@ function pipelineOf(input) {
   return out;
 }
 
+function scheduleOverlayOf(input) {
+  const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const selected = (Array.isArray(src.selected) ? src.selected : [])
+    .filter((id) => typeof id === "string" && id)
+    .slice(0, 64)
+    .map((id) => id.slice(0, 24));
+  return {
+    selected: Array.from(new Set(selected)),
+    title: typeof src.title === "string" ? src.title.slice(0, 60) : "",
+    tagline: typeof src.tagline === "string" ? src.tagline.slice(0, 60) : "",
+    accentColor: typeof src.accentColor === "string" && HEX.test(src.accentColor) ? src.accentColor : "",
+    accentMode: src.accentMode === "gradient" ? "gradient" : "solid",
+    accentColor2: typeof src.accentColor2 === "string" && HEX.test(src.accentColor2) ? src.accentColor2 : "",
+  };
+}
+
+export function defaultCasters() {
+  return {
+    on: false,
+    idleMode: "bar",
+    autoHide: 0,
+    accent: "#2563EB",
+    logo: "",
+    shownAt: 0,
+    casters: Array.from({ length: 3 }, () => ({ role: "", name: "", social: "" })),
+  };
+}
+
+function castersOf(input) {
+  const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const list = Array.isArray(src.casters) ? src.casters : [];
+  const autoHide = Number(src.autoHide);
+  return {
+    on: Boolean(src.on),
+    idleMode: src.idleMode === "hidden" ? "hidden" : "bar",
+    autoHide: [0, 8, 10, 15].includes(autoHide) ? autoHide : 0,
+    accent: typeof src.accent === "string" && HEX.test(src.accent) ? src.accent : "#2563EB",
+    logo: typeof src.logo === "string" && ICON_PATH.test(src.logo) ? src.logo : "",
+    shownAt: Number.isFinite(Number(src.shownAt)) ? Math.max(0, Number(src.shownAt)) : 0,
+    casters: Array.from({ length: 3 }, (_, i) => {
+      const p = list[i] && typeof list[i] === "object" ? list[i] : {};
+      return {
+        role: typeof p.role === "string" ? p.role.slice(0, 20) : "",
+        name: typeof p.name === "string" ? p.name.slice(0, 28) : "",
+        social: typeof p.social === "string" ? p.social.slice(0, 24) : "",
+      };
+    }),
+  };
+}
+
 function tournamentOf(input) {
   const src = input && typeof input === "object" ? input : {};
   const mode = src.mode === "test" || src.mode === "tournament" ? src.mode : "";
@@ -279,6 +335,7 @@ function tournamentOf(input) {
       tag: typeof t.tag === "string" ? t.tag.slice(0, 4).toUpperCase() : "",
       color: typeof t.color === "string" && HEX.test(t.color) ? t.color : fallback.color,
       logo: typeof t.logo === "string" && ICON_PATH.test(t.logo) ? t.logo : "",
+      region: typeof t.region === "string" ? t.region.slice(0, 24) : "",
       coach: typeof t.coach === "string" ? t.coach.slice(0, 24) : "",
       players: Array.from({ length: 5 }, (_, p) => (typeof t.players?.[p] === "string" ? t.players[p].slice(0, 16) : "")),
     };
@@ -327,6 +384,7 @@ function tournamentOf(input) {
     playIns: { advance, groups },
     bracketManual: src.bracketManual && typeof src.bracketManual === "object" && !Array.isArray(src.bracketManual) ? src.bracketManual : {},
     pipeline: pipelineOf(src.pipeline),
+    scheduleOverlay: scheduleOverlayOf(src.scheduleOverlay),
     currentMatchId: typeof src.currentMatchId === "string" ? src.currentMatchId.slice(0, 24) : "",
     startDate: typeof src.startDate === "string" ? src.startDate.slice(0, 24) : "",
     endDate: typeof src.endDate === "string" ? src.endDate.slice(0, 24) : "",
@@ -356,9 +414,10 @@ export function defaultState() {
     timer: { durationMs: 30000, baseMs: 30000, remainingMs: 30000, endsAt: null, running: false },
     draft: { step: 0 },
     score: { blue: 0, red: 0, bestOf: 5 },
-    show: { draft: true, game: true },
+    show: { draft: true, game: true, bracket: true, postgame: true },
     isDraftLocked: false,
     championStats: {},
+    casters: defaultCasters(),
     tournament: tournamentOf({}),
     tournaments: [],
   };
@@ -403,8 +462,16 @@ export function normalizeState(input) {
     show: {
       draft: input.show?.draft !== false,
       game: input.show?.game !== false,
+      bracket: input.show?.bracket !== false,
+      postgame: input.show?.postgame !== false,
     },
     isDraftLocked: Boolean(input.isDraftLocked),
+    seriesNumber: Number.isFinite(Number(input.seriesNumber)) ? Math.max(1, Math.floor(Number(input.seriesNumber))) : 1,
+    gameNumber: Number.isFinite(Number(input.gameNumber)) ? Math.max(1, Math.floor(Number(input.gameNumber))) : 1,
+    postgame: input.postgame && typeof input.postgame === "object" && !Array.isArray(input.postgame) ? input.postgame : {},
+    selectedMatchId: typeof input.selectedMatchId === "string" ? input.selectedMatchId.slice(0, 40) : "",
+    matchGames: input.matchGames && typeof input.matchGames === "object" && !Array.isArray(input.matchGames) ? input.matchGames : {},
+    casters: castersOf(input.casters),
     dragonType: DRAGON_TYPES.some((d) => d.id === input.dragonType) ? input.dragonType : base.dragonType,
     objectives: base.objectives.map((def) => {
       const found = (Array.isArray(input.objectives) ? input.objectives : []).find((o) => o && o.id === def.id);

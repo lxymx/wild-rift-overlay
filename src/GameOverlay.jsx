@@ -1,6 +1,5 @@
 import { clockText, dragonOf, gameMs, objectiveStatus } from "../shared/state.js";
 import { useLiveState } from "./useLiveState.js";
-import { matchIndicator } from "./overlayIndicator.js";
 import { useNow } from "./useNow.js";
 
 // Baron buff lasts 2 minutes on the team that got the Baron.
@@ -118,7 +117,6 @@ export default function GameOverlay() {
 
   return (
     <div className={`game-overlay ${visible ? "is-visible" : "is-hidden"}`}>
-      <div style={{ position: "absolute", top: 12, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1, fontFamily: "sans-serif" }}>{matchIndicator(state)}</div>
       {/* Objective spawn timers: stand alone in the top-left corner. */}
       <div className="game-objectives">
         {state.objectives.map((obj) => {
@@ -156,10 +154,12 @@ export default function GameOverlay() {
         </div>
       )}
 
-      {/* Centre game clock, with dragon kill markers on each side. */}
+      {/* Centre game clock, with dragon kill markers on each side.
+          Blue expands right-to-left (1st kill closest to the timer on the right),
+          red expands left-to-right (1st kill closest to the timer on the left). */}
       <div className="game-clockbox-wrap">
         <span className="game-clockbox-kills blue">
-          {dragonMarkers.blue.map((drake, i) => (
+          {[...dragonMarkers.blue].reverse().map((drake, i) => (
             <img key={i} src={drake.icon} alt={drake.name} />
           ))}
         </span>

@@ -17,7 +17,9 @@ import {
 import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
 import { baseStageMatches, computePipeline, feedPlaceholder } from "../shared/pipeline.js";
-import { DeleteTournamentModal, ModeSelect, TournamentSetup, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
+import { DeleteTournamentModal, ModeSelect, TournamentSetup, TournamentTeamsPanel, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
+import { ScheduleControl } from "./ScheduleOverlay.jsx";
+import { CastersPanel } from "./CastersOverlay.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
 import { useNow } from "./useNow.js";
@@ -25,6 +27,16 @@ import { useNow } from "./useNow.js";
 const DRAFT_PATH = "/overlay/draft";
 const GAME_PATH = "/overlay/game";
 const BRACKET_PATH = "/overlay/bracket";
+const SCHEDULE_PATH = "/overlay/schedule";
+
+// Champion name -> portrait URL, the same lookup that the Draft overlay uses.
+// Plain URLs and data URLs pass through as they are.
+function resolveChampionPortrait(value, kind = "square") {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^(\/|https?:\/\/|data:image\/)/i.test(raw)) return raw;
+  return championIcon(raw, kind);
+}
 
 function openWindow(path) {
   const name = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
@@ -86,6 +98,18 @@ function resetDraftState(s) {
   s.timer.durationMs = ms;
   s.timer.remainingMs = ms;
   s.timer.endsAt = null;
+}
+
+// Mark a schedule match completed and take it off the schedule overlay.
+function completeScheduleMatch(s, id, winner, score) {
+  const m = (s.tournament.schedule || []).find((x) => x.id === id);
+  if (m) {
+    m.status = "COMPLETED";
+    m.winner = winner;
+    m.finalScore = score;
+  }
+  const so = s.tournament.scheduleOverlay;
+  if (so && Array.isArray(so.selected)) so.selected = so.selected.filter((x) => x !== id);
 }
 
 // Save the active tournament, with its own champion stats, into the archive.
@@ -290,6 +314,10 @@ function HubPage({ state, update, connected }) {
   function openTab(next) {
     setMatchFlow(null);
     setTabState(next);
+    if (next === "postgame") {
+      // Auto-sync picks and bans from Draft Control when opening Post-Game.
+      update((s) => { s.postgame = pullPostgameFromMatch(s); return s; });
+    }
   }
   function backToLeagues() {
     update((s) => {
@@ -357,9 +385,11 @@ function HubPage({ state, update, connected }) {
   const tabs = [
     { key: "overview", label: "Overview" },
     { key: "bracket", label: "Bracket" },
+    { key: "teams", label: "Teams" },
     { key: "draft", label: "Draft Control" },
     { key: "game", label: "In-Game HUD" },
     { key: "postgame", label: "Post-Game" },
+    { key: "schedule", label: "Schedule" },
     { key: "overlays", label: "Overlays" },
     { key: "settings", label: "Settings" },
   ];
@@ -400,7 +430,6 @@ function HubPage({ state, update, connected }) {
               onClick={() => openTab(item.key)}
             >
               {item.label}
-              {item.key === "postgame" && <span className="soon-tag">Soon</span>}
             </button>
           ))}
         </nav>
@@ -483,6 +512,18 @@ function HubPage({ state, update, connected }) {
             </section>
           )}
 
+          {!matchFlow && tab === "teams" && (
+            <div className="dash-view">
+              <TournamentTeamsPanel state={state} update={update} />
+            </div>
+          )}
+
+          {!matchFlow && tab === "schedule" && (
+            <section className="dash-view">
+              <ScheduleControl state={state} update={update} />
+            </section>
+          )}
+
           {!matchFlow && tab === "overlays" && (
             <section className="dash-view">
               <div className="version-switcher">
@@ -497,6 +538,7 @@ function HubPage({ state, update, connected }) {
                 </select>
               </div>
               <OverlayLinks state={state} update={update} />
+              <CastersPanel state={state} update={update} />
               <p className="muted overlay-foot">
                 Add to OBS as Browser Sources (1920×1080, transparent background).
               </p>
@@ -749,6 +791,20 @@ function OverlayLinks({ state, update }) {
             Open window
           </button>
           <button className="btn ghost" onClick={() => copy("/overlay/postgame", "postgame")}>
+            Copy OBS URL
+          </button>
+        </div>
+      </div>
+      <div className="link-row">
+        <div>
+          <strong>Schedule overlay</strong>
+          <span className="muted">Today's schedule / today's matches board. Pick matches in the Schedule tab.</span>
+        </div>
+        <div className="link-actions">
+          <button className="btn" onClick={() => openWindow(SCHEDULE_PATH)}>
+            Open window
+          </button>
+          <button className="btn ghost" onClick={() => copy(SCHEDULE_PATH, "schedule")}>
             Copy OBS URL
           </button>
         </div>
@@ -1361,8 +1417,7 @@ function MatchFlow({ state, update, match, step, setStep, onClose }) {
               <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
                 <button className="btn primary" onClick={() => {
                   update((s) => {
-                    const m = (s.tournament.schedule || []).find((x) => x.id === match.id);
-                    if (m) { m.status = "COMPLETED"; m.winner = winnerIdx; m.finalScore = `${blueScore} - ${redScore}`; }
+                    completeScheduleMatch(s, match.id, winnerIdx, `${blueScore} - ${redScore}`);
                     s.isDraftLocked = false;
                     return s;
                   });
@@ -1372,7 +1427,7 @@ function MatchFlow({ state, update, match, step, setStep, onClose }) {
             ) : (
               <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
                 <button className="btn ghost" onClick={() => {
-                  update((s) => { const m = (s.tournament.schedule || []).find((x) => x.id === match.id); if (m) m.status = "COMPLETED"; m.winner = winnerIdx; m.finalScore = `${blueScore} - ${redScore}`; return s; });
+                  update((s) => { completeScheduleMatch(s, match.id, winnerIdx, `${blueScore} - ${redScore}`); return s; });
                   onClose();
                 }}>Finish Match</button>
                 <button className="btn primary" onClick={() => { resetDraft(); setStep(2); }}>Next Game (Reset Draft)</button>
@@ -1430,7 +1485,17 @@ function BracketEditor({ state, update }) {
       cur.push({ teamA: -1, teamB: -1, bestOf: 5, status: "UPCOMING", finalScore: "", winner: -1, roundLabel: "", seedA: "", seedB: "", stage: stageKey });
     }
     cur[idx] = { ...cur[idx], ...patch };
-    updateStage({ matches: cur, override: true });
+    update((s) => {
+      const tr = s.tournament;
+      if (!tr.bracketManual) tr.bracketManual = {};
+      const curManual = tr.bracketManual[stageKey] || {};
+      tr.bracketManual[stageKey] = { ...curManual, matches: cur, override: true };
+      // A completed match leaves the schedule overlay selection.
+      if (cur[idx].status === "COMPLETED" && cur[idx].id && tr.scheduleOverlay && Array.isArray(tr.scheduleOverlay.selected)) {
+        tr.scheduleOverlay.selected = tr.scheduleOverlay.selected.filter((x) => x !== cur[idx].id);
+      }
+      return s;
+    });
   }
 
   function updateQualifiedSlot(slotIdx, value) {
@@ -1650,7 +1715,7 @@ function BracketEditor({ state, update }) {
   );
 }
 
-function pullPostgameFromMatch(s) {
+export function pullPostgameFromMatch(s) {
   const pg = s.postgame || {};
   const manual = pg.manual || {};
   const m = (side, key) => Boolean(manual?.[side]?.[key]);
@@ -1669,13 +1734,16 @@ function pullPostgameFromMatch(s) {
       const pick = picks[i] || {};
       const old = prevPlayers[i] || {};
       const ign = m(side, `p${i}ign`) ? (old.ign || "") : (pick.player || old.ign || "");
-      const champion = m(side, `p${i}champ`) ? (old.champion || "") : (pick.icon || old.champion || "");
+      // Resolve the champion name with the same lookup the Draft overlay uses.
+      const champion = m(side, `p${i}champ`)
+        ? (resolveChampionPortrait(old.champion, "splash") || old.champion || "")
+        : (pick.icon || resolveChampionPortrait(pick.name, "splash") || "");
       return { ign, champion, damage: Number(old.damage) || 0 };
     });
     const prevBans = Array.isArray(prev.bans) ? prev.bans : [];
     const banList = Array.from({ length: 5 }, (_, i) => {
-      if (m(side, `ban${i}`)) return prevBans[i] || "";
-      return bans[i]?.icon || prevBans[i] || "";
+      if (m(side, `ban${i}`)) return resolveChampionPortrait(prevBans[i], "square") || prevBans[i] || "";
+      return bans[i]?.icon || resolveChampionPortrait(bans[i]?.name, "square") || "";
     });
     const stats = { ...(prev.stats || {}) };
     const countSide = (id) => {
@@ -1712,7 +1780,6 @@ function pullPostgameFromMatch(s) {
 
 export function PostGameEditor({ state, update }) {
   const pg = state.postgame || {};
-  const initedRef = useRef(false);
 
   function runSync() {
     update((s) => {
@@ -1721,10 +1788,9 @@ export function PostGameEditor({ state, update }) {
     });
   }
 
+  // Sync every time the Post-Game tab opens, so picks and bans follow Draft Control.
   useEffect(() => {
-    if (initedRef.current) return;
-    initedRef.current = true;
-    if (!pg.syncedAt) runSync();
+    runSync();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1779,14 +1845,18 @@ export function PostGameEditor({ state, update }) {
   }
 
   function updatePlayer(side, idx, patch) {
+    // A typed champion name becomes its portrait URL, same lookup as Draft.
+    const next = patch.champion !== undefined
+      ? { ...patch, champion: resolveChampionPortrait(patch.champion, "splash") || patch.champion }
+      : patch;
     update((s) => {
       if (!s.postgame) s.postgame = {};
       if (!s.postgame[side]) s.postgame[side] = {};
       if (!Array.isArray(s.postgame[side].players)) s.postgame[side].players = Array.from({ length: 5 }, () => ({ ign: "", champion: "", damage: 0 }));
-      s.postgame[side].players[idx] = { ...s.postgame[side].players[idx], ...patch };
-      if (patch.ign !== undefined) markManual(s, side, `p${idx}ign`);
-      if (patch.champion !== undefined) markManual(s, side, `p${idx}champ`);
-      if (patch.damage !== undefined) {
+      s.postgame[side].players[idx] = { ...s.postgame[side].players[idx], ...next };
+      if (next.ign !== undefined) markManual(s, side, `p${idx}ign`);
+      if (next.champion !== undefined) markManual(s, side, `p${idx}champ`);
+      if (next.damage !== undefined) {
         const sum = s.postgame[side].players.reduce((acc, p) => acc + (Number(p.damage) || 0), 0);
         const cur = s.postgame[side];
         if (cur.autoGold !== false) {
@@ -1798,11 +1868,12 @@ export function PostGameEditor({ state, update }) {
   }
 
   function updateBan(side, idx, val) {
+    const resolved = resolveChampionPortrait(val, "square") || val;
     update((s) => {
       if (!s.postgame) s.postgame = {};
       if (!s.postgame[side]) s.postgame[side] = {};
       if (!Array.isArray(s.postgame[side].bans)) s.postgame[side].bans = Array.from({ length: 5 }, () => "");
-      s.postgame[side].bans[idx] = val;
+      s.postgame[side].bans[idx] = resolved;
       markManual(s, side, `ban${idx}`);
       return s;
     });
@@ -1891,7 +1962,7 @@ export function PostGameEditor({ state, update }) {
             {data.players.map((p, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "36px 1fr 1fr 80px", gap: 6, marginBottom: 6, alignItems: "center" }}>
                 <div style={{ width: 36, height: 36, background: "#0b0d14", overflow: "hidden" }}>
-                  {p.champion ? <img src={p.champion} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                  {p.champion ? <img src={resolveChampionPortrait(p.champion, "splash") || p.champion} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                 </div>
                 <input className="input" placeholder="IGN" value={p.ign || ""} onChange={(e) => updatePlayer(key, i, { ign: e.target.value })} />
                 <input className="input" placeholder="Champion portrait URL" value={p.champion || ""} onChange={(e) => updatePlayer(key, i, { champion: e.target.value })} />
@@ -1910,7 +1981,7 @@ export function PostGameEditor({ state, update }) {
               {data.bans.map((b, i) => (
                 <div key={i}>
                   <div style={{ width: "100%", aspectRatio: "1 / 1", background: "#0b0d14", overflow: "hidden", marginBottom: 4 }}>
-                    {b ? <img src={b} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                    {b ? <img src={resolveChampionPortrait(b, "square") || b} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                   </div>
                   <input className="input" placeholder="Ban URL" value={b || ""} onChange={(e) => updateBan(key, i, e.target.value)} />
                 </div>

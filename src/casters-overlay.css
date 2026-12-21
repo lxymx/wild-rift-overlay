@@ -1,0 +1,272 @@
+/* Animated caster lower thirds. 1920x1080 transparent OBS browser source. */
+
+.casters-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  color: #ffffff;
+}
+
+.casters-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(min(calc(100vw / 1920px), calc(100vh / 1080px)));
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+/* ---------- Idle crest ---------- */
+
+.casters-idle {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  width: 300px;
+  height: 150px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.3s ease-out 0.08s, transform 0.3s ease-out 0.08s;
+}
+
+.casters-idle-glow {
+  position: absolute;
+  width: 220px;
+  height: 120px;
+  border-radius: 50%;
+  filter: blur(42px);
+  opacity: 0.55;
+  transition: opacity 0.3s ease-out;
+}
+
+.casters-crest-img {
+  position: relative;
+  display: block;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 18px rgba(37, 99, 235, 0.35));
+}
+
+.casters-crest-svg {
+  position: relative;
+  display: block;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 18px rgba(37, 99, 235, 0.35));
+}
+
+.casters-overlay.is-on .casters-idle {
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px) scale(1.08);
+  transition: opacity 0.3s ease-out, transform 0.3s ease-out;
+}
+
+.casters-overlay.is-on .casters-idle-glow {
+  opacity: 0;
+}
+
+/* Full hide mode: when OFF everything is transparent. */
+.casters-overlay.is-off.idle-hidden .casters-idle {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease-in;
+}
+
+/* ---------- Lower-third bar ---------- */
+
+.casters-bar {
+  --caster-bar-w: 1280px;
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  width: var(--caster-bar-w);
+  height: 150px;
+  transform: translateX(-50%);
+  padding: 2px;
+  clip-path: polygon(34px 0, calc(100% - 34px) 0, 100% 50%, calc(100% - 34px) 100%, 34px 100%, 0 50%);
+  background: linear-gradient(90deg, #7f8798 0%, #e4e8f0 50%, #7f8798 100%);
+  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.7));
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: center bottom;
+  transition: opacity 0.3s ease-in, visibility 0s linear 0.3s, transform 0.3s ease-in;
+}
+
+.casters-overlay.count-1 .casters-bar {
+  --caster-bar-w: 680px;
+}
+
+.casters-overlay.count-2 .casters-bar {
+  --caster-bar-w: 980px;
+}
+
+.casters-overlay.is-on .casters-bar {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.25s ease-out, visibility 0s linear 0s, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.casters-bar-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(33px 0, calc(100% - 33px) 0, 100% 50%, calc(100% - 33px) 100%, 33px 100%, 0 50%);
+  background: linear-gradient(180deg, #12141f 0%, #0b0d17 60%, #0b0d17 100%);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+/* Faint centered tournament logo watermark behind the casters. */
+.casters-watermark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  filter: blur(0.5px);
+  transition: opacity 0.3s ease-in;
+  pointer-events: none;
+}
+
+.casters-overlay.is-on .casters-watermark {
+  opacity: 0.11;
+  transition: opacity 0.3s ease-out 0.1s;
+}
+
+/* Blue accent wings on the left and right ends. */
+.casters-wing {
+  width: 58px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  box-shadow: 0 0 22px rgba(37, 99, 235, 0.55);
+  transition: opacity 0.3s ease-in, transform 0.3s ease-in;
+}
+
+.casters-wing.left {
+  transform: translateX(-34px);
+  clip-path: polygon(28px 0, 100% 0, 100% 100%, 28px 100%, 0 50%);
+}
+
+.casters-wing.right {
+  transform: translateX(34px);
+  clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 50%, calc(100% - 28px) 100%, 0 100%);
+}
+
+.casters-overlay.is-on .casters-wing {
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: caster-glow-pulse 2.6s ease-in-out 0.4s infinite;
+}
+
+.casters-wing img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+}
+
+@keyframes caster-glow-pulse {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 0 rgba(37, 99, 235, 0));
+  }
+  50% {
+    filter: brightness(1.25) drop-shadow(0 0 14px rgba(37, 99, 235, 0.85));
+  }
+}
+
+/* Caster text blocks: ROLE -> bold NAME -> divider -> @HANDLE */
+.casters-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 26px;
+}
+
+.caster-block {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 18px;
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.3s ease-in, transform 0.3s ease-in;
+}
+
+.caster-block + .caster-block {
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.casters-overlay.is-on .caster-block {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(0.12s + var(--i) * 0.09s);
+}
+
+.caster-role {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caster-name {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.02;
+  color: #ffffff;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+}
+
+.caster-line {
+  display: block;
+  width: 64%;
+  height: 2px;
+  margin: 4px 0 3px;
+  opacity: 0.85;
+}
+
+.caster-social {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(226, 232, 240, 0.82);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 19px;
+}
+
+.casters-overlay.count-1 .caster-name {
+  font-size: 54px;
+}

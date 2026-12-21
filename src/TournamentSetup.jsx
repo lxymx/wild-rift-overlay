@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { autoPlayInGroups, emptyTournament, emptyTournamentMatch, emptyTournamentTeam, newTournamentId } from "../shared/state.js";
+import { autoPlayInGroups, emptyTournament, emptyTournamentMatch, newTournamentId } from "../shared/state.js";
 import { uploadIcon } from "./uploadIcon.js";
 import { SlotIcon } from "./SlotIcon.jsx";
 import { FormatPreview } from "./FormatPreview.jsx";
+import { PresetTeamPicker, PresetTeamsManager } from "./PresetTeams.jsx";
+import { presetInTeams, presetToTeam } from "./presetTeams.js";
+import { CastersPanel } from "./CastersOverlay.jsx";
 
 // Keep the open tournament in the Leagues array, so the grid always shows the
 // latest data for every league, including a league just created.
@@ -122,6 +125,7 @@ export function DeleteTournamentModal({ name, onCancel, onConfirm }) {
 const DRAFT_PATH = "/overlay/draft";
 const GAME_PATH = "/overlay/game";
 const BRACKET_PATH = "/overlay/bracket";
+const SCHEDULE_PATH = "/overlay/schedule";
 const BRACKET_STAGES = [
   ["playIns", "Play-ins"],
   ["group", "Group stage"],
@@ -428,16 +432,28 @@ export function ModeSelect({ state, update, onOpen }) {
                     );
                   })
                 )}
+                <div className="link-row">
+                  <div>
+                    <strong>Schedule overlay</strong>
+                    <span className="muted">Today's schedule / today's matches board</span>
+                  </div>
+                  <div className="link-actions">
+                    <button className="btn small" onClick={() => openWindow(SCHEDULE_PATH)}>
+                      Open window
+                    </button>
+                    <button className="btn small ghost" onClick={() => copy(SCHEDULE_PATH, "schedule")}>
+                      Copy OBS URL
+                    </button>
+                  </div>
+                </div>
                 {copied && <p className="copied">Copied the {copied} overlay link.</p>}
               </div>
+              <CastersPanel state={state} update={update} />
             </section>
           )}
 
           {view === "teams" && (
-            <section className="dash-view">
-              <h2 className="dash-view-title">Teams</h2>
-              <p className="dash-empty">Teams are managed inside a tournament. Create or open a league to edit teams.</p>
-            </section>
+            <PresetTeamsManager />
           )}
 
           {view === "schedule" && (
@@ -610,6 +626,7 @@ export function TournamentSetup({ state, update }) {
       tag: "",
       color: "#266bc5",
       logo: "",
+      region: "",
       coach: "",
       players: ["", "", "", "", ""],
       subs: [],
@@ -625,6 +642,7 @@ export function TournamentSetup({ state, update }) {
       tag: team.tag || "",
       color: team.color || "#266bc5",
       logo: team.logo || "",
+      region: team.region || "",
       coach: team.coach || "",
       players: [...(team.players || ["", "", "", "", ""])],
       subs: [],
@@ -644,13 +662,14 @@ export function TournamentSetup({ state, update }) {
   function saveDraftTeam() {
     if (!draftTeam) return;
     if (!draftTeam.name.trim() || !draftTeam.tag.trim()) return;
-    const players = [...draftTeam.players, ...draftTeam.subs.map((s) => s.name || "")];
+    const players = [...draftTeam.players, ...(draftTeam.subs || []).map((s) => s.name || "")];
     update((s) => {
       const team = {
         name: draftTeam.name.slice(0, 24),
         tag: draftTeam.tag.slice(0, 4).toUpperCase(),
         color: draftTeam.color,
         logo: draftTeam.logo,
+        region: (draftTeam.region || "").slice(0, 24),
         coach: draftTeam.coach.slice(0, 24),
         players,
       };
@@ -665,6 +684,22 @@ export function TournamentSetup({ state, update }) {
     setModalOpen(false);
     setDraftTeam(null);
     setEditingIndex(null);
+  }
+
+  // Copy preset teams into this tournament only. Duplicates are skipped.
+  function importPresets(list) {
+    update((s) => {
+      const teams = s.tournament.teams;
+      const limit = Math.max(0, s.tournament.teamCount - teams.length);
+      let added = 0;
+      for (const preset of list) {
+        if (added >= limit) break;
+        if (presetInTeams(preset, teams)) continue;
+        teams.push(presetToTeam(preset));
+        added++;
+      }
+      return s;
+    });
   }
 
   const stepNames = ["Details", "Teams", "Schedule"];
@@ -903,9 +938,11 @@ export function TournamentSetup({ state, update }) {
               onClick={openCreateModal}
               disabled={t.teams.length >= t.teamCount}
             >
-              + Create Team
+              + Add Team
             </button>
           </div>
+
+          <PresetTeamPicker teams={t.teams} teamCount={t.teamCount} onImport={importPresets} />
 
           <div className="team-card-grid">
             {t.teams.map((team, i) => (
@@ -926,6 +963,7 @@ export function TournamentSetup({ state, update }) {
                 <div className="team-card-meta">
                   <span>Roster: {team.players.filter(Boolean).length}</span>
                   <span>Coach: {team.coach || "—"}</span>
+                  {team.region ? <span>Region: {team.region}</span> : null}
                 </div>
                 <div className="team-card-actions">
                   <button className="btn small ghost" onClick={() => openEditModal(i)}>Edit</button>
@@ -935,7 +973,7 @@ export function TournamentSetup({ state, update }) {
             ))}
           </div>
 
-          {t.teams.length === 0 && <p className="muted">No teams yet. Click "+ Create Team" to add one.</p>}
+          {t.teams.length === 0 && <p className="muted">No teams yet. Click "+ Add Team" or pick a preset team.</p>}
 
           <div className="setup-actions">
             <button className="btn ghost" onClick={() => setStep(0)}>
@@ -1106,135 +1144,298 @@ export function TournamentSetup({ state, update }) {
 
       {/* Create / Edit Team Modal */}
       {modalOpen && draftTeam && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h2>{editingIndex === null ? "Create Team" : "Edit Team"}</h2>
-
-            <div className="modal-field">
-              <label className="muted">Team Logo</label>
-              <div className="setup-logo-row">
-                <SlotIcon icon={draftTeam.logo} onChange={(url) => setDraftTeam({ ...draftTeam, logo: url })} />
-                <span className="muted">.png / .jpg, preview with object-fit: contain.</span>
-              </div>
-            </div>
-
-            <div className="modal-field">
-              <label className="muted">Team Name</label>
-              <input
-                className="input"
-                value={draftTeam.name}
-                onChange={(e) => setDraftTeam({ ...draftTeam, name: e.target.value })}
-                placeholder="Fnatic"
-                maxLength={24}
-              />
-            </div>
-
-            <div className="modal-field">
-              <label className="muted">Short Name / Tag (3-4 Letters)</label>
-              <input
-                className="input"
-                value={draftTeam.tag}
-                onChange={(e) => setDraftTeam({ ...draftTeam, tag: e.target.value.toUpperCase().slice(0, 4) })}
-                placeholder="FNC"
-                maxLength={4}
-              />
-            </div>
-
-            <div className="modal-field">
-              <label className="muted">Team Color</label>
-              <div className="color-row">
-                <input
-                  type="color"
-                  value={draftTeam.color}
-                  onChange={(e) => setDraftTeam({ ...draftTeam, color: e.target.value })}
-                />
-                <input
-                  className="input"
-                  value={draftTeam.color}
-                  onChange={(e) => setDraftTeam({ ...draftTeam, color: e.target.value })}
-                  placeholder="#FF5900"
-                  maxLength={7}
-                />
-              </div>
-            </div>
-
-            <div className="modal-field">
-              <label className="muted">Players & Roles</label>
-              <div className="player-rows">
-                {draftTeam.players.map((name, i) => (
-                  <div className="player-row" key={`p-${i}`}>
-                    <select className="input player-role" defaultValue={PLAYER_ROLES[i] || "Sub"}>
-                      {PLAYER_ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                    <input
-                      className="input"
-                      value={name}
-                      onChange={(e) => {
-                        const players = [...draftTeam.players];
-                        players[i] = e.target.value;
-                        setDraftTeam({ ...draftTeam, players });
-                      }}
-                      placeholder="Player IGN"
-                      maxLength={16}
-                    />
-                  </div>
-                ))}
-                {draftTeam.subs.map((sub, i) => (
-                  <div className="player-row" key={`s-${i}`}>
-                    <select className="input player-role" defaultValue="Sub">
-                      {PLAYER_ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                    <input
-                      className="input"
-                      value={sub.name}
-                      onChange={(e) => {
-                        const subs = [...draftTeam.subs];
-                        subs[i] = { name: e.target.value };
-                        setDraftTeam({ ...draftTeam, subs });
-                      }}
-                      placeholder="Sub IGN"
-                      maxLength={16}
-                    />
-                  </div>
-                ))}
-              </div>
-              <button
-                className="btn ghost small"
-                type="button"
-                onClick={() => setDraftTeam({ ...draftTeam, subs: [...draftTeam.subs, { name: "" }] })}
-              >
-                + Add Sub
-              </button>
-            </div>
-
-            <div className="modal-field">
-              <label className="muted">Coach</label>
-              <input
-                className="input"
-                value={draftTeam.coach}
-                onChange={(e) => setDraftTeam({ ...draftTeam, coach: e.target.value })}
-                placeholder="Coach name"
-                maxLength={24}
-              />
-            </div>
-
-            <div className="modal-actions">
-              <button className="btn ghost" onClick={() => { setModalOpen(false); setDraftTeam(null); }}>
-                Cancel
-              </button>
-              <button className="btn primary" onClick={saveDraftTeam}>
-                Save Team
-              </button>
-            </div>
-          </div>
-        </div>
+        <TeamEditorModal
+          draftTeam={draftTeam}
+          setDraftTeam={setDraftTeam}
+          editing={editingIndex !== null}
+          onSave={saveDraftTeam}
+          onCancel={() => {
+            setModalOpen(false);
+            setDraftTeam(null);
+          }}
+        />
       )}
         </div>
       </div>
     </div>
+  );
+}
+
+// Shared Create / Edit Team modal. Used by Tournament Setup and the Teams tab.
+export function TeamEditorModal({ draftTeam, setDraftTeam, editing, onSave, onCancel }) {
+  const subs = Array.isArray(draftTeam.subs) ? draftTeam.subs : [];
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal-card" style={{ background: "#1B1D29" }} onClick={(e) => e.stopPropagation()}>
+        <h2>{editing ? "Edit Team" : "Add Team"}</h2>
+
+        <div className="modal-field">
+          <label className="muted">Team Logo</label>
+          <div className="setup-logo-row">
+            <SlotIcon icon={draftTeam.logo} onChange={(url) => setDraftTeam({ ...draftTeam, logo: url })} />
+            <span className="muted">.png / .jpg, preview with object-fit: contain.</span>
+          </div>
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Team Name</label>
+          <input
+            className="input"
+            value={draftTeam.name}
+            onChange={(e) => setDraftTeam({ ...draftTeam, name: e.target.value })}
+            placeholder="Fnatic"
+            maxLength={24}
+          />
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Short Name / Tag (3-4 Letters)</label>
+          <input
+            className="input"
+            value={draftTeam.tag}
+            onChange={(e) => setDraftTeam({ ...draftTeam, tag: e.target.value.toUpperCase().slice(0, 4) })}
+            placeholder="FNC"
+            maxLength={4}
+          />
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Team Color</label>
+          <div className="color-row">
+            <input
+              type="color"
+              value={draftTeam.color}
+              onChange={(e) => setDraftTeam({ ...draftTeam, color: e.target.value })}
+            />
+            <input
+              className="input"
+              value={draftTeam.color}
+              onChange={(e) => setDraftTeam({ ...draftTeam, color: e.target.value })}
+              placeholder="#FF5900"
+              maxLength={7}
+            />
+          </div>
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Region / Seed Label</label>
+          <input
+            className="input"
+            value={draftTeam.region || ""}
+            onChange={(e) => setDraftTeam({ ...draftTeam, region: e.target.value })}
+            placeholder="SEA #1"
+            maxLength={24}
+          />
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Players & Roles</label>
+          <div className="player-rows">
+            {(draftTeam.players || []).map((name, i) => (
+              <div className="player-row" key={`p-${i}`}>
+                <select className="input player-role" defaultValue={PLAYER_ROLES[i] || "Sub"}>
+                  {PLAYER_ROLES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+                <input
+                  className="input"
+                  value={name}
+                  onChange={(e) => {
+                    const players = [...draftTeam.players];
+                    players[i] = e.target.value;
+                    setDraftTeam({ ...draftTeam, players });
+                  }}
+                  placeholder="Player IGN"
+                  maxLength={16}
+                />
+              </div>
+            ))}
+            {subs.map((sub, i) => (
+              <div className="player-row" key={`s-${i}`}>
+                <select className="input player-role" defaultValue="Sub">
+                  {PLAYER_ROLES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+                <input
+                  className="input"
+                  value={sub.name}
+                  onChange={(e) => {
+                    const next = [...subs];
+                    next[i] = { name: e.target.value };
+                    setDraftTeam({ ...draftTeam, subs: next });
+                  }}
+                  placeholder="Sub IGN"
+                  maxLength={16}
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            className="btn ghost small"
+            type="button"
+            onClick={() => setDraftTeam({ ...draftTeam, subs: [...subs, { name: "" }] })}
+          >
+            + Add Sub
+          </button>
+        </div>
+
+        <div className="modal-field">
+          <label className="muted">Coach</label>
+          <input
+            className="input"
+            value={draftTeam.coach}
+            onChange={(e) => setDraftTeam({ ...draftTeam, coach: e.target.value })}
+            placeholder="Coach name"
+            maxLength={24}
+          />
+        </div>
+
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={onSave}>
+            Save Team
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Tournament Teams tab: manual "+ Add Team", preset import and team cards.
+export function TournamentTeamsPanel({ state, update }) {
+  const t = state.tournament || {};
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingIndex, setEditingIndex] = useState(null);
+  const [draftTeam, setDraftTeam] = useState(null);
+  const teams = Array.isArray(t.teams) ? t.teams : [];
+
+  function openCreateModal() {
+    setDraftTeam({
+      name: "",
+      tag: "",
+      color: "#266bc5",
+      logo: "",
+      region: "",
+      coach: "",
+      players: ["", "", "", "", ""],
+      subs: [],
+    });
+    setEditingIndex(null);
+    setModalOpen(true);
+  }
+
+  function openEditModal(index) {
+    const team = teams[index];
+    setDraftTeam({
+      name: team.name || "",
+      tag: team.tag || "",
+      color: team.color || "#266bc5",
+      logo: team.logo || "",
+      region: team.region || "",
+      coach: team.coach || "",
+      players: [...(team.players || ["", "", "", "", ""])],
+      subs: [],
+    });
+    setEditingIndex(index);
+    setModalOpen(true);
+  }
+
+  function deleteTeam(index) {
+    update((s) => {
+      s.tournament.teams.splice(index, 1);
+      s.tournament.teamCount = s.tournament.teams.length;
+      return s;
+    });
+  }
+
+  function saveDraftTeam() {
+    if (!draftTeam) return;
+    if (!draftTeam.name.trim() || !draftTeam.tag.trim()) return;
+    const players = [...draftTeam.players, ...(draftTeam.subs || []).map((s) => s.name || "")];
+    update((s) => {
+      const team = {
+        name: draftTeam.name.slice(0, 24),
+        tag: draftTeam.tag.slice(0, 4).toUpperCase(),
+        color: draftTeam.color,
+        logo: draftTeam.logo,
+        region: (draftTeam.region || "").slice(0, 24),
+        coach: draftTeam.coach.slice(0, 24),
+        players,
+      };
+      if (editingIndex === null) s.tournament.teams.push(team);
+      else s.tournament.teams[editingIndex] = team;
+      s.tournament.teamCount = Math.max(s.tournament.teamCount, s.tournament.teams.length);
+      return s;
+    });
+    setModalOpen(false);
+    setDraftTeam(null);
+    setEditingIndex(null);
+  }
+
+  function importPresets(list) {
+    update((s) => {
+      const listTeams = s.tournament.teams;
+      const limit = Math.max(0, s.tournament.teamCount - listTeams.length);
+      let added = 0;
+      for (const preset of list) {
+        if (added >= limit) break;
+        if (presetInTeams(preset, listTeams)) continue;
+        listTeams.push(presetToTeam(preset));
+        added++;
+      }
+      return s;
+    });
+  }
+
+  return (
+    <section className="card span-2">
+      <div className="card-head">
+        <h2>Teams ({teams.length} / {t.teamCount})</h2>
+        <button type="button" className="btn primary small" onClick={openCreateModal} disabled={teams.length >= (t.teamCount || 0)}>
+          + Add Team
+        </button>
+      </div>
+      <PresetTeamPicker teams={teams} teamCount={t.teamCount} onImport={importPresets} />
+      <div className="team-card-grid">
+        {teams.map((team, i) => (
+          <div className="team-card" key={i} style={{ borderTopColor: team.color }}>
+            <div className="team-card-head">
+              <div className="team-card-logo">
+                {team.logo ? <img src={team.logo} alt="" /> : <span>{(team.name || "?").slice(0, 1).toUpperCase()}</span>}
+              </div>
+              <div>
+                <strong className="team-card-name">{team.name || "Unnamed team"}</strong>
+                <span className="team-card-tag">{team.tag || "—"}{team.region ? ` · ${team.region}` : ""}</span>
+              </div>
+            </div>
+            <div className="team-card-meta">
+              <span>Roster: {team.players.filter(Boolean).length}</span>
+              <span>Coach: {team.coach || "—"}</span>
+            </div>
+            <div className="team-card-actions">
+              <button type="button" className="btn small ghost" onClick={() => openEditModal(i)}>Edit</button>
+              <button type="button" className="btn small ghost" onClick={() => deleteTeam(i)}>Delete</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {teams.length === 0 && <p className="muted">No teams yet. Click "+ Add Team" or pick a preset team.</p>}
+      {modalOpen && draftTeam && (
+        <TeamEditorModal
+          draftTeam={draftTeam}
+          setDraftTeam={setDraftTeam}
+          editing={editingIndex !== null}
+          onSave={saveDraftTeam}
+          onCancel={() => {
+            setModalOpen(false);
+            setDraftTeam(null);
+          }}
+        />
+      )}
+    </section>
   );
 }

@@ -612,15 +612,32 @@ html.overlay-view {
   text-align: center;
 }
 
-/* Main Bracket Container */
+/* Main Bracket Container: transparent so the OBS video background shows behind
+   the bracket tree. The header, accent strip and sub-header stay solid. */
 .pi-bracket-container {
   position: absolute;
   width: 1860px;
   height: 710px;
   border-radius: 0px;
-  background: #3A3A3A;
+  background: transparent !important;
   box-sizing: border-box;
   overflow: hidden;
+}
+
+/* Schedule overlay keeps the solid main canvas of the broadcast template. */
+.pi-bracket-container.schedule-canvas {
+  background: #3A3A3A !important;
+}
+
+/* Transparent overlay roots. */
+html.overlay-view,
+body.overlay-view,
+body.overlay-view #root {
+  background: transparent !important;
+}
+
+.bracket-overlay.playin .pi-canvas {
+  background: transparent !important;
 }
 
 /* Match box styles (kept) */
@@ -640,6 +657,7 @@ html.overlay-view {
   padding-left: 0;
   line-height: 1;
   white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .pi-match-box {
@@ -648,12 +666,12 @@ html.overlay-view {
   height: 78px;
   background: rgba(14, 14, 14, 0.88);
   border-radius: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  box-shadow: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
 .pi-tbd-center {
@@ -719,6 +737,7 @@ html.overlay-view {
   white-space: nowrap;
   flex: 1;
   min-width: 0;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 .pi-loser .pi-name {
@@ -778,6 +797,8 @@ html.overlay-view {
   text-transform: uppercase;
   color: #ffffff;
   margin-bottom: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 .pi-qualified-body {
@@ -785,11 +806,12 @@ html.overlay-view {
   height: 78px;
   background: rgba(14, 14, 14, 0.88);
   border-radius: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
 .pi-qualified-team {
@@ -828,6 +850,7 @@ html.overlay-view {
   stroke-width: 1.5;
   stroke-linecap: square;
   stroke-linejoin: miter;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
 }
 
 .bracket-overlay.playin,
@@ -876,6 +899,7 @@ html.overlay-view {
   color: #ffffff;
   white-space: nowrap;
   margin-bottom: 10px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .pi-general-col-body {
@@ -902,6 +926,7 @@ html.overlay-view {
   width: 18px;
   height: 2px;
   background: #CFCFCF;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
 }
 
 .pi-general-col:not(:last-child) .pi-general-box::after {
@@ -912,6 +937,7 @@ html.overlay-view {
   width: 18px;
   height: 2px;
   background: #CFCFCF;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
 }
 
 .pi-qualified-inline {
@@ -1486,4 +1512,221 @@ html.overlay-view {
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.35);
   color: #fca5a5;
+}
+
+/* ---------- Schedule overlay (reuses the broadcast multi-bar template) ---------- */
+
+.schedule-overlay .pi-header-inner {
+  gap: 48px;
+}
+
+.sched-canvas {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0 36px;
+  box-sizing: border-box;
+}
+
+.sched-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 0 26px;
+  box-sizing: border-box;
+}
+
+.sched-col + .sched-col {
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.sched-canvas.single .sched-col {
+  flex: 0 1 860px;
+  padding: 0;
+}
+
+.sched-col-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  line-height: 1;
+}
+
+.sched-match-no {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.sched-format {
+  padding: 5px 12px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e8e8e8;
+}
+
+.sched-teams {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  width: 100%;
+}
+
+.sched-team {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sched-logo-box {
+  width: 184px;
+  height: 184px;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.sched-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+.sched-logo-empty {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 84px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.sched-region {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sched-vs {
+  flex: none;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.sched-tags {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: 100%;
+  line-height: 1;
+}
+
+.sched-tag {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 60px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+
+.sched-tag-vs {
+  flex: none;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.sched-when {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.6);
+  text-transform: uppercase;
+}
+
+.sched-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 44px;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.5);
+  text-transform: uppercase;
+}
+
+.sched-canvas.dense .sched-col {
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.sched-canvas.dense .sched-logo-box {
+  width: 112px;
+  height: 112px;
+}
+
+.sched-canvas.dense .sched-tag {
+  font-size: 40px;
+}
+
+.sched-canvas.dense .sched-vs {
+  font-size: 30px;
+}
+
+.sched-canvas.dense .sched-match-no {
+  font-size: 26px;
+}
+
+.sched-canvas.dense .sched-format {
+  font-size: 16px;
+}
+
+.sched-canvas.dense .sched-region {
+  font-size: 17px;
 }

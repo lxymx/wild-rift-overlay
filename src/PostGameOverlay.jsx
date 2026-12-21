@@ -1,7 +1,16 @@
 import { useLiveState } from "./useLiveState.js";
-import { matchIndicator } from "./overlayIndicator.js";
+import { championIcon } from "./championIcons.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Dragon", "Support"];
+
+// Champion name -> portrait URL, the same lookup the Draft overlay uses.
+// Plain URLs pass through. Keeps old saved states with champion names working.
+function portrait(value, kind = "square") {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^(\/|https?:\/\/|data:image\/)/i.test(raw)) return raw;
+  return championIcon(raw, kind);
+}
 
 function RoleIcon({ index }) {
   const icons = [
@@ -55,7 +64,6 @@ export default function PostGameOverlay() {
     <div style={{ width: 1920, height: 1080, overflow: "hidden", position: "relative", background: "transparent", fontFamily: font, color: "#fff" }}>
       <style>{`html, body, #root { background: transparent !important; }`}</style>
 
-      <div style={{ position: "absolute", top: 162, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>{matchIndicator(state)}</div>
       {/* Solid top header bar (full width) */}
       <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 150, display: "flex", alignItems: "stretch", zIndex: 10 }}>
         {/* Left team panel */}
@@ -94,7 +102,7 @@ export default function PostGameOverlay() {
                     {/* Blue side */}
                     <div style={{ flex: 1, display: "flex", alignItems: "flex-start", gap: 8 }}>
                       <div style={{ width: 84, height: 84, overflow: "hidden", flexShrink: 0, filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }}>
-                        {bp.champion ? <img src={bp.champion} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                        {portrait(bp.champion, "splash") ? <img src={portrait(bp.champion, "splash")} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 20, letterSpacing: 1, textShadow: shadow }}>{bp.ign || "PLAYER"}</div>
@@ -115,7 +123,7 @@ export default function PostGameOverlay() {
                         </div>
                       </div>
                       <div style={{ width: 84, height: 84, overflow: "hidden", flexShrink: 0, filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }}>
-                        {rp.champion ? <img src={rp.champion} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                        {portrait(rp.champion, "splash") ? <img src={portrait(rp.champion, "splash")} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                       </div>
                     </div>
                   </div>
@@ -129,7 +137,7 @@ export default function PostGameOverlay() {
                 <div style={{ display: "flex", gap: 4 }}>
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} style={{ width: 54, height: 54, overflow: "hidden", filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }}>
-                      {blueBans[i] ? <img src={blueBans[i]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                      {portrait(blueBans[i], "square") ? <img src={portrait(blueBans[i], "square")} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                     </div>
                   ))}
                 </div>
@@ -139,7 +147,7 @@ export default function PostGameOverlay() {
                 <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} style={{ width: 54, height: 54, overflow: "hidden", filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))" }}>
-                      {redBans[i] ? <img src={redBans[i]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                      {portrait(redBans[i], "square") ? <img src={portrait(redBans[i], "square")} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
                     </div>
                   ))}
                 </div>

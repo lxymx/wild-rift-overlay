@@ -1,20 +1,26 @@
 import { useState } from "react";
 import { DraftControl, GameControl, PostGameEditor } from "./Hub.jsx";
+import { ScheduleControl } from "./ScheduleOverlay.jsx";
+import { CastersPanel } from "./CastersOverlay.jsx";
 
 const TABS = [
   { key: "draft", label: "Draft Overlay", path: "/overlay/draft?mode=test" },
   { key: "game", label: "In-Game Overlay", path: "/overlay/ingame?mode=test" },
   { key: "postgame", label: "Post-Game Overlay", path: "/overlay/postgame?mode=test" },
   { key: "bracket", label: "Bracket Overlay", path: "/overlay/bracket?mode=test" },
+  { key: "schedule", label: "Schedule Overlay", path: "/overlay/schedule?mode=test" },
+  { key: "casters", label: "Casters Overlay", path: "/overlay/casters?mode=test" },
 ];
+
+const SHOW_KEYS = { draft: "draft", game: "game", bracket: "bracket", postgame: "postgame" };
 
 export default function TestMode({ state, update }) {
   const [tab, setTab] = useState("draft");
   const [copied, setCopied] = useState("");
 
   const active = TABS.find((t) => t.key === tab) || TABS[0];
-  const showKey = tab === "game" ? "game" : tab === "draft" ? "draft" : tab === "bracket" ? "bracket" : "postgame";
-  const visible = state.show?.[showKey] !== false;
+  const showKey = SHOW_KEYS[tab] || "";
+  const visible = showKey ? state.show?.[showKey] !== false : false;
 
   function openWindow(path) {
     window.open(path, path.replace(/[^a-z0-9]+/gi, "-"), "width=1600,height=900");
@@ -31,6 +37,7 @@ export default function TestMode({ state, update }) {
   }
 
   function toggleShow() {
+    if (!showKey) return;
     update((s) => {
       s.show = s.show || {};
       s.show[showKey] = !visible;
@@ -76,7 +83,9 @@ export default function TestMode({ state, update }) {
           <span className="muted" style={{ marginLeft: 10, fontSize: 12 }}>{active.path}</span>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" className="btn small" onClick={toggleShow}>{visible ? "Hide" : "Show"}</button>
+          {showKey && (
+            <button type="button" className="btn small" onClick={toggleShow}>{visible ? "Hide" : "Show"}</button>
+          )}
           <button type="button" className="btn small" onClick={() => openWindow(active.path)}>Open window</button>
           <button type="button" className="btn small ghost" onClick={() => copyUrl(active.path)}>Copy Test OBS URL</button>
         </div>
@@ -107,6 +116,14 @@ export default function TestMode({ state, update }) {
 
         {tab === "postgame" && (
           <PostGameEditor key={`test-${state.gameNumber || 1}`} state={state} update={update} />
+        )}
+
+        {tab === "schedule" && (
+          <ScheduleControl state={state} update={update} />
+        )}
+
+        {tab === "casters" && (
+          <CastersPanel state={state} update={update} />
         )}
 
         {tab === "bracket" && (

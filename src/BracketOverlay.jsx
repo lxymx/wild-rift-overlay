@@ -356,7 +356,8 @@ function PlayInMatchBox({ ms, style, roundLabel, logo, teams }) {
 }
 
 // Shared 1920x1080 multi-bar frame: header, accent strip, sub-header strip, main panel.
-function BracketFrame({ title, tagline, logo, accentColor, accentMode, accentColor2, children }) {
+// Used by both the Bracket overlay and the Schedule overlay.
+export function BracketFrame({ title, tagline, logo, accentColor, accentMode, accentColor2, panelClassName, children }) {
   const accentBg = accentMode === "gradient"
     ? `linear-gradient(90deg, ${accentColor || "#331C5A"}, ${accentColor2 || "#5a2d8a"})`
     : (accentColor || "#331C5A");
@@ -376,13 +377,13 @@ function BracketFrame({ title, tagline, logo, accentColor, accentMode, accentCol
       {/* Editable Accent Strip */}
       <div className="pi-accent-strip" style={{ left: 30, top: 230, background: accentBg }} />
 
-      {/* Sub-Header Strip (optional tagline) */}
+      {/* Sub-Header Strip */}
       <div className="pi-sub-bar" style={{ left: 30, top: 282 }}>
         {showTagline && <span className="pi-tagline">{String(tagline).trim().toUpperCase()}</span>}
       </div>
 
-      {/* Main Bracket Panel */}
-      <div className="pi-bracket-container" style={{ left: 30, top: 330 }}>{children}</div>
+      {/* Main Panel */}
+      <div className={`pi-bracket-container ${panelClassName || ""}`} style={{ left: 30, top: 330 }}>{children}</div>
     </div>
   );
 }

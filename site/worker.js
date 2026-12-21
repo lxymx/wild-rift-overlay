@@ -251,6 +251,59 @@ function pipelineOf(input) {
 	}
 	return out;
 }
+function scheduleOverlayOf(input) {
+	const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+	const selected = (Array.isArray(src.selected) ? src.selected : []).filter((id) => typeof id === "string" && id).slice(0, 64).map((id) => id.slice(0, 24));
+	return {
+		selected: Array.from(new Set(selected)),
+		title: typeof src.title === "string" ? src.title.slice(0, 60) : "",
+		tagline: typeof src.tagline === "string" ? src.tagline.slice(0, 60) : "",
+		accentColor: typeof src.accentColor === "string" && HEX.test(src.accentColor) ? src.accentColor : "",
+		accentMode: src.accentMode === "gradient" ? "gradient" : "solid",
+		accentColor2: typeof src.accentColor2 === "string" && HEX.test(src.accentColor2) ? src.accentColor2 : ""
+	};
+}
+function defaultCasters() {
+	return {
+		on: false,
+		idleMode: "bar",
+		autoHide: 0,
+		accent: "#2563EB",
+		logo: "",
+		shownAt: 0,
+		casters: Array.from({ length: 3 }, () => ({
+			role: "",
+			name: "",
+			social: ""
+		}))
+	};
+}
+function castersOf(input) {
+	const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+	const list = Array.isArray(src.casters) ? src.casters : [];
+	const autoHide = Number(src.autoHide);
+	return {
+		on: Boolean(src.on),
+		idleMode: src.idleMode === "hidden" ? "hidden" : "bar",
+		autoHide: [
+			0,
+			8,
+			10,
+			15
+		].includes(autoHide) ? autoHide : 0,
+		accent: typeof src.accent === "string" && HEX.test(src.accent) ? src.accent : "#2563EB",
+		logo: typeof src.logo === "string" && ICON_PATH.test(src.logo) ? src.logo : "",
+		shownAt: Number.isFinite(Number(src.shownAt)) ? Math.max(0, Number(src.shownAt)) : 0,
+		casters: Array.from({ length: 3 }, (_, i) => {
+			const p = list[i] && typeof list[i] === "object" ? list[i] : {};
+			return {
+				role: typeof p.role === "string" ? p.role.slice(0, 20) : "",
+				name: typeof p.name === "string" ? p.name.slice(0, 28) : "",
+				social: typeof p.social === "string" ? p.social.slice(0, 24) : ""
+			};
+		})
+	};
+}
 function tournamentOf(input) {
 	const src = input && typeof input === "object" ? input : {};
 	const mode = src.mode === "test" || src.mode === "tournament" ? src.mode : "";
@@ -265,6 +318,7 @@ function tournamentOf(input) {
 			tag: typeof t.tag === "string" ? t.tag.slice(0, 4).toUpperCase() : "",
 			color: typeof t.color === "string" && HEX.test(t.color) ? t.color : fallback.color,
 			logo: typeof t.logo === "string" && ICON_PATH.test(t.logo) ? t.logo : "",
+			region: typeof t.region === "string" ? t.region.slice(0, 24) : "",
 			coach: typeof t.coach === "string" ? t.coach.slice(0, 24) : "",
 			players: Array.from({ length: 5 }, (_, p) => typeof t.players?.[p] === "string" ? t.players[p].slice(0, 16) : "")
 		};
@@ -316,6 +370,7 @@ function tournamentOf(input) {
 		},
 		bracketManual: (src.bracketManual && typeof src.bracketManual === "object") ? src.bracketManual : {},
 		pipeline: pipelineOf(src.pipeline),
+		scheduleOverlay: scheduleOverlayOf(src.scheduleOverlay),
 		teamCount,
 		teams,
 		schedule,
@@ -391,6 +446,7 @@ function defaultState() {
 		},
 		isDraftLocked: false,
 		championStats: {},
+		casters: defaultCasters(),
 		tournament: tournamentOf({}),
 		tournaments: []
 	};
@@ -454,6 +510,7 @@ function normalizeState(input) {
 			};
 		}),
 		championStats: championStatsOf(input.championStats),
+		casters: castersOf(input.casters),
 		tournament: tournamentOf(input.tournament),
 		tournaments: (Array.isArray(input.tournaments) ? input.tournaments : []).slice(0, 50).map((entry) => ({
 			...tournamentOf(entry),
