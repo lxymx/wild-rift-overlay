@@ -225,15 +225,6 @@ function StageBracket({ label, format, teams, matches, logo, areaH, maxCard, sta
   );
 }
 
-const DEFAULT_ROUND_LABELS = [
-  "ROUND 1 UPPER BRACKET",
-  "ROUND 1 UPPER BRACKET",
-  "ROUND 2 UPPER BRACKET",
-  "ROUND 2 LOWER BRACKET",
-  "ROUND 3 LOWER BRACKET",
-  "GRAND FINAL",
-];
-
 const teamLabel = (team) => (team ? team.tag || team.name || "TBD" : "TBD");
 const teamHasName = (team) => Boolean(team && (team.tag || team.name));
 
@@ -272,12 +263,14 @@ function matchStateOf(match, teams, currentMatchId, score) {
   return { a, b, isCurrent, sa, sb, hasScore, completed, winner, placeholderA, placeholderB };
 }
 
-function QualifiedBox({ team, index, count, logo, teams, style, inline }) {
+function QualifiedBox({ team, label, logo, teams, style, inline }) {
+  const has = teamHasName(team);
+  const idx = team ? teams.indexOf(team) : -1;
   return (
     <div className={inline ? "pi-qualified pi-qualified-inline" : "pi-qualified"} style={style}>
-      <div className="pi-qualified-header">{count > 1 ? `QUALIFIED #${index + 1}` : "QUALIFIED"}</div>
+      <div className={`pi-qualified-header ${label === "CHAMPION" ? "champion" : ""}`}>{label}</div>
       <div className="pi-qualified-body">
-        {teamHasName(team) ? (
+        {has ? (
           <div className="pi-qualified-team">
             <span className="pi-team-color" style={{ background: team.color || "#9a9a9a" }} />
             {team.logo || logo ? (
@@ -286,7 +279,7 @@ function QualifiedBox({ team, index, count, logo, teams, style, inline }) {
               <span className="pi-logo empty" />
             )}
             <span className="pi-name">{teamLabel(team)}</span>
-            <span className="pi-seed">{teams.indexOf(team) >= 0 ? teams.indexOf(team) + 1 : ""}</span>
+            <span className="pi-seed">{idx >= 0 ? idx + 1 : ""}</span>
           </div>
         ) : (
           <div className="pi-tbd-center">TBD</div>
@@ -296,16 +289,7 @@ function QualifiedBox({ team, index, count, logo, teams, style, inline }) {
   );
 }
 
-function qualifiedTeamList(qualifiedTeams, fallbackOverride, finalState, teams) {
-  if (Array.isArray(qualifiedTeams)) {
-    return qualifiedTeams.map((idx) => (Number.isInteger(idx) && idx >= 0 && idx < teams.length ? teams[idx] : null));
-  }
-  if (fallbackOverride != null && fallbackOverride >= 0 && fallbackOverride < teams.length) return [teams[fallbackOverride]];
-  if (finalState && finalState.completed) return [finalState.winner === "a" ? finalState.a : finalState.b];
-  return [null];
-}
-
-// A single match box (module-level so React keeps it stable).
+// A single play-in match box (module-level so React keeps it stable).
 function PlayInMatchBox({ ms, style, roundLabel, logo, teams }) {
   const { a, b, sa, sb, hasScore, completed, winner, placeholderA, placeholderB } = ms;
   const aEmpty = !teamHasName(a);
@@ -382,54 +366,113 @@ export function BracketFrame({ title, tagline, logo, accentColor, accentMode, ac
         {showTagline && <span className="pi-tagline">{String(tagline).trim().toUpperCase()}</span>}
       </div>
 
-      {/* Main Panel */}
+      {/* Main Panel: transparent so the OBS video background shows behind the tree */}
       <div className={`pi-bracket-container ${panelClassName || ""}`} style={{ left: 30, top: 330 }}>{children}</div>
     </div>
   );
 }
 
-// Broadcast-style double-elimination board (4 teams, 6 match slots + QUALIFIED box).
-// Match slots: [r1a, r1b, r2upper, r2lower, r3lower, final]
-function PlayInTemplate({ matches, teams, logo, currentMatchId, score, qualifiedOverride, qualifiedTeams, labels }) {
-  const list = Array.isArray(matches) ? matches : [];
-  const slots = [0, 1, 2, 3, 4, 5].map((i) => matchStateOf(list[i], teams, currentMatchId, score));
-  const qualifiedList = qualifiedTeamList(qualifiedTeams, qualifiedOverride, slots[5], teams);
-  const slotLabels = Array.isArray(labels) ? labels : [];
-  const labelAt = (i) => slotLabels[i] || DEFAULT_ROUND_LABELS[i] || "";
-  const pitch = 116;
-  const blockH = 110;
-  const startTop = qualifiedList.length === 1
-    ? 280
-    : Math.max(70, 355 - (qualifiedList.length * blockH + (qualifiedList.length - 1) * 6) / 2);
+// Play-in layouts. GSL: Opening -> Winners / Elimination -> Decider.
+// Single: Semifinals -> Qualifying Final. Double: Upper / Lower -> Grand Final.
+const PLAYIN_LAYOUTS = {
+  gsl: {
+    boxes: [
+      { left: 60, top: 120 },
+      { left: 60, top: 390 },
+      { left: 440, top: 120 },
+      { left: 440, top: 390 },
+      { left: 840, top: 390 },
+    ],
+    quals: [
+      { left: 1240, top: 120 },
+      { left: 1240, top: 390 },
+    ],
+    lines: [
+      "M 360 183 H 440",
+      "M 360 453 H 400 V 183 H 440",
+      "M 360 198 H 415 V 438 H 440",
+      "M 360 468 H 430 V 453 H 440",
+      "M 740 183 H 800 V 194 H 1240",
+      "M 740 200 H 815 V 453 H 840",
+      "M 740 453 H 840",
+      "M 1140 453 H 1200 V 464 H 1240",
+    ],
+  },
+  single: {
+    boxes: [
+      { left: 60, top: 130 },
+      { left: 60, top: 400 },
+      { left: 500, top: 265 },
+    ],
+    quals: [
+      { left: 1080, top: 130 },
+      { left: 1080, top: 400 },
+    ],
+    lines: [
+      "M 360 193 H 430 V 328 H 500",
+      "M 360 463 H 430 V 328 H 500",
+      "M 800 328 H 920 V 204 H 1080",
+      "M 800 345 H 950 V 474 H 1080",
+    ],
+  },
+  double: {
+    boxes: [
+      { left: 60, top: 90 },
+      { left: 60, top: 300 },
+      { left: 430, top: 200 },
+      { left: 430, top: 470 },
+      { left: 800, top: 400 },
+      { left: 1180, top: 230 },
+    ],
+    quals: [
+      { left: 1180, top: 430 },
+      { left: 1180, top: 550 },
+    ],
+    lines: [
+      "M 360 153 H 395 V 263 H 430",
+      "M 360 363 H 395 V 263 H 430",
+      "M 360 170 H 410 V 533 H 430",
+      "M 360 380 H 415 V 548 H 430",
+      "M 730 263 H 765 V 293 H 1180",
+      "M 730 280 H 775 V 463 H 800",
+      "M 730 533 H 760 V 463 H 800",
+      "M 1100 463 H 1140 V 293 H 1180",
+    ],
+  },
+};
 
+function PlayInBoard({ stage, teams, logo, currentMatchId, score }) {
+  const format = stage.format === "double" ? "double" : stage.format === "gsl" ? "gsl" : "single";
+  const layout = PLAYIN_LAYOUTS[format];
+  const list = Array.isArray(stage.matches) ? stage.matches : [];
+  const quals = (stage.qualifiers || []).map((q) => (q.team >= 0 && q.team < teams.length ? teams[q.team] : null));
+  while (quals.length < 2) quals.push(null);
   return (
     <>
-      <PlayInMatchBox ms={slots[0]} style={{ left: 84, top: 132 }} roundLabel={labelAt(0)} logo={logo} teams={teams} />
-      <PlayInMatchBox ms={slots[1]} style={{ left: 84, top: 232 }} roundLabel={labelAt(1)} logo={logo} teams={teams} />
-      <PlayInMatchBox ms={slots[2]} style={{ left: 464, top: 182 }} roundLabel={labelAt(2)} logo={logo} teams={teams} />
-      <PlayInMatchBox ms={slots[3]} style={{ left: 84, top: 470 }} roundLabel={labelAt(3)} logo={logo} teams={teams} />
-      <PlayInMatchBox ms={slots[4]} style={{ left: 464, top: 470 }} roundLabel={labelAt(4)} logo={logo} teams={teams} />
-      <PlayInMatchBox ms={slots[5]} style={{ left: 844, top: 280 }} roundLabel={labelAt(5)} logo={logo} teams={teams} />
-
-      {qualifiedList.map((team, qi) => (
+      {layout.boxes.map((pos, i) => (
+        <PlayInMatchBox
+          key={i}
+          ms={matchStateOf(list[i], teams, currentMatchId, score)}
+          style={{ left: pos.left, top: pos.top }}
+          roundLabel={(list[i] && list[i].roundLabel) || ""}
+          logo={logo}
+          teams={teams}
+        />
+      ))}
+      {quals.slice(0, layout.quals.length).map((team, qi) => (
         <QualifiedBox
           key={qi}
           team={team}
-          index={qi}
-          count={qualifiedList.length}
+          label={`QUALIFIED #${qi + 1}`}
           logo={logo}
           teams={teams}
-          style={{ left: 1224, top: startTop + qi * pitch }}
+          style={{ left: layout.quals[qi].left, top: layout.quals[qi].top }}
         />
       ))}
-
       <svg className="pi-lines" viewBox="0 0 1860 710" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M 384 195 H 424 V 245 H 464" />
-        <path d="M 384 295 H 424 V 245" />
-        <path d="M 764 245 H 804 V 343 H 844" />
-        <path d="M 384 533 H 464" />
-        <path d="M 764 533 H 804 V 343" />
-        <path d="M 1144 343 H 1224" />
+        {layout.lines.map((d, i) => (
+          <path key={i} d={d} />
+        ))}
       </svg>
     </>
   );
@@ -471,6 +514,122 @@ function GeneralMatchBox({ ms, logo }) {
   );
 }
 
+// Group Stage: one card per group with standings (Rank, Team, W-L, Pts), status
+// tags (ADVANCES TO PLAYOFFS / ELIMINATED) and its matchup rows.
+function GroupStageBoard({ stage, teams, logo, currentMatchId, score }) {
+  const groups = Array.isArray(stage.groups) ? stage.groups : [];
+  return (
+    <div className={`pi-groups ${groups.length > 2 ? "many" : ""}`}>
+      {groups.map((g) => (
+        <section className="pi-group-card" key={g.letter}>
+          <div className="pi-group-title">{g.name}</div>
+          <div className="pi-group-table">
+            <div className="pi-group-row head">
+              <span>Rank</span>
+              <span>Team</span>
+              <span>W-L</span>
+              <span>Pts</span>
+              <span>Status</span>
+            </div>
+            {g.rows.length === 0 && (
+              <div className="pi-group-row empty">
+                <span>–</span><span>TBD</span><span>0-0</span><span>0</span><span>–</span>
+              </div>
+            )}
+            {g.rows.map((row) => {
+              const team = teams[row.team];
+              const has = teamHasName(team);
+              return (
+                <div className={`pi-group-row ${row.status}`} key={row.team}>
+                  <span className="pi-group-rank">{row.rank}</span>
+                  <span className="pi-group-team">
+                    <span className="pi-team-color" style={{ background: has ? (team.color || "#9a9a9a") : "#555" }} />
+                    {has && (team.logo || logo) ? (
+                      <img className="pi-logo" src={team.logo || logo} alt="" />
+                    ) : (
+                      <span className="pi-logo empty" />
+                    )}
+                    <b>{has ? teamLabel(team) : "TBD"}</b>
+                  </span>
+                  <span>{row.wl}</span>
+                  <span>{row.points}</span>
+                  <span className="pi-group-status">{row.status === "advances" ? "ADVANCES TO PLAYOFFS" : "ELIMINATED"}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="pi-group-matches">
+            {g.matches.slice(0, 6).map((m, i) => {
+              const ms = matchStateOf(m, teams, currentMatchId, score);
+              return (
+                <div className="pi-group-match" key={m.id || i}>
+                  <span className="pi-group-match-tag">{teamHasName(ms.a) ? teamLabel(ms.a) : (ms.placeholderA || "TBD")}</span>
+                  <span className={`pi-group-match-score ${ms.completed ? "done" : ""}`}>
+                    {ms.completed || ms.hasScore ? `${ms.sa} - ${ms.sb}` : "VS"}
+                  </span>
+                  <span className="pi-group-match-tag right">{teamHasName(ms.b) ? teamLabel(ms.b) : (ms.placeholderB || "TBD")}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// Swiss Stage: vertical record-pool columns (0-0 -> 1-0 / 0-1 -> 2-0 / 1-1 / 0-2)
+// with QUALIFIED and ELIMINATED zones.
+function SwissStageBoard({ stage, teams, logo, currentMatchId, score }) {
+  const swiss = stage.swiss || { columns: [], qualified: [], eliminated: [] };
+  const qualTeams = (swiss.qualified || []).map((idx) => teams[idx]).filter((tm) => tm && teamHasName(tm));
+  const elimTeams = (swiss.eliminated || []).map((idx) => teams[idx]).filter((tm) => tm && teamHasName(tm));
+  return (
+    <div className="pi-swiss">
+      {swiss.columns.map((col, ci) => (
+        <div className="pi-swiss-col" key={`${col.label}-${ci}`}>
+          <div className="pi-general-col-head">{col.label}</div>
+          <div className="pi-swiss-col-body">
+            {col.pools.map((pool, pi) => (
+              <div className={`pi-swiss-pool ${pool.status || ""}`} key={`${pool.record}-${pi}`}>
+                <div className="pi-swiss-pool-head">
+                  <span>{pool.record}</span>
+                  {pool.status && <em>{pool.status === "qualified" ? "QUALIFIED" : "ELIMINATED"}</em>}
+                </div>
+                <div className="pi-swiss-pool-body">
+                  {pool.matches.map((m, mi) => (
+                    <GeneralMatchBox key={m.id || `${pi}-${mi}`} ms={matchStateOf(m, teams, currentMatchId, score)} logo={logo} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      <aside className="pi-swiss-zones">
+        <div className="pi-swiss-zone qualified">
+          <div className="pi-swiss-zone-head">QUALIFIED</div>
+          {qualTeams.length ? qualTeams.map((tm, i) => (
+            <div className="pi-swiss-zone-team" key={i}>
+              <span className="pi-team-color" style={{ background: tm.color || "#22c55e" }} />
+              <b>{teamLabel(tm)}</b>
+            </div>
+          )) : <div className="pi-swiss-zone-empty">TBD</div>}
+        </div>
+        <div className="pi-swiss-zone eliminated">
+          <div className="pi-swiss-zone-head">ELIMINATED</div>
+          {elimTeams.length ? elimTeams.map((tm, i) => (
+            <div className="pi-swiss-zone-team" key={i}>
+              <span className="pi-team-color" style={{ background: "#6b7280" }} />
+              <b>{teamLabel(tm)}</b>
+            </div>
+          )) : <div className="pi-swiss-zone-empty">TBD</div>}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 function groupMatchRounds(matches, format = "") {
   const labeled = matches.some((m) => m && m.roundLabel && String(m.roundLabel).trim());
   if (labeled) {
@@ -493,8 +652,7 @@ function groupMatchRounds(matches, format = "") {
   if (!elimination) {
     const cols = [];
     for (let i = 0; i < n; i += 4) {
-      const len = cols.length + 1;
-      cols.push({ label: `ROUND ${len}`, matches: matches.slice(i, i + 4) });
+      cols.push({ label: `ROUND ${cols.length + 1}`, matches: matches.slice(i, i + 4) });
     }
     return cols;
   }
@@ -507,12 +665,59 @@ function groupMatchRounds(matches, format = "") {
   return cols;
 }
 
-function GeneralBracket({ matches, teams, logo, currentMatchId, score, qualifiedOverride, qualifiedTeams, format }) {
+// Knockout stage: Quarterfinals -> Semifinals -> Grand Final -> CHAMPION.
+// Double elimination adds Upper / Lower rounds before the Grand Final.
+function KnockoutBoard({ stage, teams, logo, currentMatchId, score }) {
+  const matches = Array.isArray(stage.matches) ? stage.matches : [];
+  const auto = matches.some((m) => m.autoBoard);
+  let rounds;
+  if (auto) {
+    const order = [];
+    const map = new Map();
+    for (const m of matches) {
+      const key = stage.format === "double" ? (m.roundHeader || m.roundLabel || "ROUND") : `R${m.round || 0}`;
+      const label = stage.format === "double" ? (m.roundHeader || m.roundLabel || "ROUND") : (m.roundHeader || `ROUND ${(m.round || 0) + 1}`);
+      if (!map.has(key)) {
+        map.set(key, { label, matches: [] });
+        order.push(key);
+      }
+      map.get(key).matches.push(m);
+    }
+    rounds = order.map((k) => map.get(k));
+  } else {
+    rounds = groupMatchRounds(matches, stage.format || "single");
+  }
+  const championIdx = stage.qualifiers && stage.qualifiers[0] ? stage.qualifiers[0].team : -1;
+  const champion = Number.isInteger(championIdx) && championIdx >= 0 ? teams[championIdx] : null;
+  if (rounds.length === 0) {
+    return <div className="pi-general"><div className="pi-general-empty">NO MATCHES YET</div></div>;
+  }
+  const maxCol = Math.max(1, ...rounds.map((r) => r.matches.length));
+  const dense = maxCol > 4 || rounds.length > 4;
+  return (
+    <div className={`pi-general knockout ${dense ? "dense" : ""}`}>
+      {rounds.map((round, ri) => {
+        const isLast = ri === rounds.length - 1;
+        return (
+          <div className={`pi-general-col ${isLast ? "is-last" : ""}`} key={`${round.label}-${ri}`}>
+            <div className="pi-general-col-head">{round.label}</div>
+            <div className="pi-general-col-body">
+              {round.matches.map((m, mi) => (
+                <GeneralMatchBox key={m.id || `${ri}-${mi}`} ms={matchStateOf(m, teams, currentMatchId, score)} logo={logo} />
+              ))}
+            </div>
+            {isLast && (
+              <QualifiedBox team={champion} label="CHAMPION" logo={logo} teams={teams} inline />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function GeneralBracket({ matches, teams, logo, currentMatchId, score, format }) {
   const rounds = groupMatchRounds(matches, format);
-  const lastRound = rounds[rounds.length - 1];
-  const finalMatch = lastRound && lastRound.matches.length === 1 ? lastRound.matches[0] : null;
-  const finalState = finalMatch ? matchStateOf(finalMatch, teams, currentMatchId, score) : null;
-  const qualifiedList = qualifiedTeamList(qualifiedTeams, qualifiedOverride, finalState, teams);
   if (rounds.length === 0) {
     return <div className="pi-general"><div className="pi-general-empty">NO MATCHES YET</div></div>;
   }
@@ -520,22 +725,16 @@ function GeneralBracket({ matches, teams, logo, currentMatchId, score, qualified
   const dense = maxCol > 5 || rounds.length > 4;
   return (
     <div className={`pi-general ${dense ? "dense" : ""}`}>
-      {rounds.map((round, ri) => {
-        const isLast = ri === rounds.length - 1;
-        return (
-          <div className="pi-general-col" key={`${round.label}-${ri}`}>
-            <div className="pi-general-col-head">{round.label}</div>
-            <div className="pi-general-col-body">
-              {round.matches.map((m, mi) => (
-                <GeneralMatchBox key={(m && m.id) || `${ri}-${mi}`} ms={matchStateOf(m, teams, currentMatchId, score)} logo={logo} />
-              ))}
-            </div>
-            {isLast && qualifiedList.map((team, qi) => (
-              <QualifiedBox key={qi} team={team} index={qi} count={qualifiedList.length} logo={logo} teams={teams} inline />
+      {rounds.map((round, ri) => (
+        <div className="pi-general-col" key={`${round.label}-${ri}`}>
+          <div className="pi-general-col-head">{round.label}</div>
+          <div className="pi-general-col-body">
+            {round.matches.map((m, mi) => (
+              <GeneralMatchBox key={(m && m.id) || `${ri}-${mi}`} ms={matchStateOf(m, teams, currentMatchId, score)} logo={logo} />
             ))}
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -767,75 +966,52 @@ function LiveBracketOverlay() {
   const wanted = normalizeStageParam(rawParam);
   const knownWanted = STAGE_NAMES.some(([key]) => key === wanted) ? wanted : "";
   const stageKey = activeKeys.includes(wanted) ? wanted : activeKeys[0] || knownWanted;
-  const stageInfo = STAGE_NAMES.find(([key]) => key === stageKey);
+  const stageInfo = STAGE_NAMES.find(([key]) => key === stageKey) || null;
 
   const manual = (stageKey && t.bracketManual && t.bracketManual[stageKey]) || {};
-  const useManualMatches = Boolean(manual.override && Array.isArray(manual.matches));
   const stageResult = stageKey ? pipeline.stages[stageKey] : null;
   const logo = manual.logo || t.logo || "";
   const accentColor = manual.accentColor || "#331C5A";
   const accentColor2 = manual.accentColor2 || "#5a2d8a";
   const accentMode = manual.accentMode === "gradient" ? "gradient" : "solid";
-  const qualifiedOverride = Number.isInteger(manual.qualified) ? manual.qualified : -1;
   const taglineOf = (fallback) => (manual.tagline !== undefined && manual.tagline !== null ? manual.tagline : fallback);
 
-  // No stage chosen yet (test mode): show all matches as one bracket.
-  if (!stageInfo) {
-    const matches = useManualMatches ? manual.matches : schedule;
+  // No stage chosen yet (or no stage enabled): show the schedule as one board.
+  if (!stageInfo || !stageResult) {
+    const matches = stageResult ? stageResult.matches : schedule;
     const title = String(manual.title || t.name || state.meta?.event || "TOURNAMENT BRACKET").toUpperCase();
-    const emptyBoard = Array.from({ length: 6 }, () => ({ id: "", teamA: -1, teamB: -1, bestOf: 5 }));
     return (
       <div className="bracket-overlay playin">
         <BracketFrame title={title} tagline={taglineOf("")} logo={logo} accentColor={accentColor} accentColor2={accentColor2} accentMode={accentMode}>
-          {matches.length > 0 ? (
-            <GeneralBracket matches={matches} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} qualifiedOverride={qualifiedOverride} format="" />
-          ) : (
-            <PlayInTemplate matches={emptyBoard} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} qualifiedOverride={qualifiedOverride} labels={DEFAULT_ROUND_LABELS} />
-          )}
+          <GeneralBracket matches={matches} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} format="" />
         </BracketFrame>
       </div>
     );
   }
 
-  const [key] = stageInfo;
+  const key = stageInfo[0];
   const title = String(manual.title || STAGE_TITLES[key] || "TOURNAMENT BRACKET").trim().toUpperCase();
-  const qualifiedTeams = stageResult ? stageResult.qualifiers.map((q) => q.team) : undefined;
+  let body = null;
+  let taglineFallback = "";
 
   if (key === "playIns") {
-    const sourceMatches = stageResult
-      ? stageResult.matches
-      : useManualMatches
-        ? manual.matches
-        : schedule.filter((m) => m.stage === "playIns");
-    const chunk = sourceMatches.slice(0, 6);
-    while (chunk.length < 6) chunk.push({ id: "", teamA: -1, teamB: -1, bestOf: 5 });
-    const labels = chunk.map((m, i) => (m && typeof m.roundLabel === "string" && m.roundLabel.trim() ? m.roundLabel.trim().toUpperCase() : DEFAULT_ROUND_LABELS[i]));
-    const advance = Math.max(1, Math.min(3, Math.floor(Number(t.playIns?.advance) || 2)));
-    const tagline = taglineOf(`TOP ${advance} ADVANCE`);
-    return (
-      <div className="bracket-overlay playin">
-        <BracketFrame title={title} tagline={tagline} logo={logo} accentColor={accentColor} accentColor2={accentColor2} accentMode={accentMode}>
-          <PlayInTemplate matches={chunk} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} qualifiedOverride={qualifiedOverride} qualifiedTeams={qualifiedTeams} labels={labels} />
-        </BracketFrame>
-      </div>
-    );
+    body = <PlayInBoard stage={stageResult} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} />;
+    taglineFallback = `TOP ${stageResult.qualifyCount} ADVANCE`;
+  } else if (key === "group") {
+    body = <GroupStageBoard stage={stageResult} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} />;
+    taglineFallback = "TOP 2 ADVANCE TO PLAYOFFS";
+  } else if (key === "swiss") {
+    body = <SwissStageBoard stage={stageResult} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} />;
+    taglineFallback = "3 WINS QUALIFY · 3 LOSSES ELIMINATE";
+  } else {
+    body = <KnockoutBoard stage={stageResult} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} />;
+    taglineFallback = "ROAD TO CHAMPION";
   }
 
-  const matches = stageResult
-    ? stageResult.matches
-    : useManualMatches
-      ? manual.matches
-      : schedule.filter((m) => m.stage === key || (key === activeKeys[0] && !m.stage));
-  const stageFormat = t.stages?.[key]?.format || "";
-  const emptyBoard = Array.from({ length: 6 }, () => ({ id: "", teamA: -1, teamB: -1, bestOf: 5 }));
   return (
-    <div className="bracket-overlay playin">
-      <BracketFrame title={title} tagline={taglineOf("")} logo={logo} accentColor={accentColor} accentColor2={accentColor2} accentMode={accentMode}>
-        {matches.length > 0 ? (
-          <GeneralBracket matches={matches} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} qualifiedOverride={qualifiedOverride} qualifiedTeams={qualifiedTeams} format={stageFormat} />
-        ) : (
-          <PlayInTemplate matches={emptyBoard} teams={teams} logo={logo} currentMatchId={currentMatchId} score={score} qualifiedOverride={qualifiedOverride} qualifiedTeams={qualifiedTeams} labels={DEFAULT_ROUND_LABELS} />
-        )}
+    <div className={`bracket-overlay playin stage-${key}`}>
+      <BracketFrame title={title} tagline={taglineOf(taglineFallback)} logo={logo} accentColor={accentColor} accentColor2={accentColor2} accentMode={accentMode}>
+        {body}
       </BracketFrame>
     </div>
   );

@@ -236,7 +236,7 @@ function teamIndexOf(value, teamCount) {
 
 // Each stage has its own format. "other" lets the user type a custom format.
 const STAGE_FORMATS = {
-  playIns: ["single", "double", "other"],
+  playIns: ["gsl", "single", "double", "other"],
   group: ["single", "double", "swiss", "other"],
   swiss: ["single", "double", "swiss", "other"],
   playoffs: ["single", "double", "other"],

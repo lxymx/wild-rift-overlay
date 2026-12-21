@@ -1730,3 +1730,382 @@ body.overlay-view #root {
 .sched-canvas.dense .sched-region {
   font-size: 17px;
 }
+
+/* ---------- Rebuilt bracket stages: group / swiss / playoffs ---------- */
+
+.pi-score {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.pi-qualified-header.champion {
+  background: linear-gradient(90deg, #b45309, #d97706);
+  color: #ffffff;
+}
+
+/* Group Stage: group cards with standings + matchup rows. */
+.pi-groups {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 24px;
+  padding: 18px 28px;
+  box-sizing: border-box;
+}
+
+.pi-groups.many {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow-y: auto;
+  gap: 16px;
+}
+
+.pi-group-card {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: rgba(14, 14, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), 0 2px 5px rgba(0, 0, 0, 0.7);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.pi-groups.many .pi-group-card {
+  flex: 1 1 calc(50% - 16px);
+}
+
+.pi-group-title {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.pi-group-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pi-group-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 52px 42px 158px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid rgba(255, 255, 255, 0.12);
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.pi-group-row.head {
+  background: transparent;
+  border-left-color: transparent;
+  padding: 2px 8px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.pi-group-row.advances {
+  background: rgba(34, 197, 94, 0.12);
+  border-left-color: #22c55e;
+}
+
+.pi-group-row.eliminated {
+  opacity: 0.55;
+  border-left-color: #6b7280;
+}
+
+.pi-group-rank {
+  font-weight: 700;
+  color: #e5e7eb;
+  text-align: center;
+}
+
+.pi-group-team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pi-group-team b {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pi-group-team .pi-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.pi-group-team .pi-team-color {
+  height: 22px;
+}
+
+.pi-group-status {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pi-group-row.advances .pi-group-status {
+  color: #86efac;
+}
+
+.pi-group-row.eliminated .pi-group-status {
+  color: #fca5a5;
+}
+
+.pi-group-matches {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pi-group-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.pi-group-match-tag {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #e5e7eb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pi-group-match-tag.right {
+  text-align: right;
+}
+
+.pi-group-match-score {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: #9ca3af;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pi-group-match-score.done {
+  color: #ffffff;
+}
+
+/* Swiss Stage: record-pool columns + QUALIFIED / ELIMINATED zones. */
+.pi-swiss {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 14px;
+  padding: 16px 22px;
+  box-sizing: border-box;
+}
+
+.pi-swiss-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pi-swiss-col-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.pi-swiss-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  background: rgba(14, 14, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+}
+
+.pi-swiss-pool.qualified {
+  border-color: rgba(34, 197, 94, 0.6);
+  background: rgba(34, 197, 94, 0.09);
+}
+
+.pi-swiss-pool.eliminated {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.07);
+  opacity: 0.62;
+}
+
+.pi-swiss-pool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.pi-swiss-pool-head em {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #9ca3af;
+}
+
+.pi-swiss-pool.qualified .pi-swiss-pool-head em {
+  color: #86efac;
+}
+
+.pi-swiss-pool.eliminated .pi-swiss-pool-head em {
+  color: #fca5a5;
+}
+
+.pi-swiss-pool-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pi-swiss .pi-match-box {
+  position: relative;
+  width: 100%;
+  height: 44px;
+}
+
+.pi-swiss .pi-match-line {
+  padding: 0 7px;
+  gap: 4px;
+}
+
+.pi-swiss .pi-name {
+  font-size: 13px;
+}
+
+.pi-swiss .pi-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.pi-swiss .pi-score {
+  font-size: 15px;
+}
+
+.pi-swiss .pi-vs {
+  font-size: 12px;
+}
+
+.pi-swiss .pi-center {
+  min-width: 42px;
+}
+
+.pi-swiss-zones {
+  flex: 0 0 236px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pi-swiss-zone {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  background: rgba(14, 14, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.pi-swiss-zone.qualified {
+  border-left: 4px solid #22c55e;
+}
+
+.pi-swiss-zone.eliminated {
+  border-left: 4px solid #6b7280;
+}
+
+.pi-swiss-zone-head {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 19px;
+  letter-spacing: 0.1em;
+  color: #ffffff;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.pi-swiss-zone.qualified .pi-swiss-zone-head {
+  color: #86efac;
+}
+
+.pi-swiss-zone.eliminated .pi-swiss-zone-head {
+  color: #fca5a5;
+}
+
+.pi-swiss-zone-team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pi-swiss-zone.eliminated .pi-swiss-zone-team {
+  opacity: 0.6;
+}
+
+.pi-swiss-zone-empty {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 18px;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.pi-general.knockout .pi-general-col.is-last .pi-qualified-inline {
+  margin-top: 12px;
+}

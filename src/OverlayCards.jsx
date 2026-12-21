@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { unconcludedSchedule } from "../shared/overlays.js";
+import { enabledStageOrder } from "../shared/pipeline.js";
 
 const DRAFT_PATH = "/overlay/draft";
 const GAME_PATH = "/overlay/game";
@@ -108,7 +109,8 @@ export function OverlayCards({ state, update }) {
 
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
-  const bracketStages = BRACKET_STAGES.filter(([key]) => t.stages?.[key]?.on);
+  const stageLabel = Object.fromEntries(BRACKET_STAGES);
+  const bracketStages = enabledStageOrder(t).map((key) => [key, stageLabel[key] || key]);
   const cards = [];
   cards.push({ key: "draft", title: "Draft overlay", desc: "Pick and ban board", path: DRAFT_PATH, showKey: "draft" });
   cards.push({ key: "game", title: "In-game overlay", desc: "Clock and objectives", path: GAME_PATH, showKey: "game" });
@@ -129,7 +131,7 @@ export function OverlayCards({ state, update }) {
   cards.push({
     key: "schedule",
     title: "Today's Schedule",
-    desc: unconcludedSchedule(t).length > 0 ? "Today's schedule / matches board" : "Pick matches in the Schedule tab",
+    desc: unconcludedSchedule(t).length > 0 ? "Today's schedule / matches board" : "Pick matches in the Other tab",
     path: SCHEDULE_PATH,
     reloadOnly: true,
   });

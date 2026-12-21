@@ -381,9 +381,10 @@ const STAGE_LABELS = [
 
 const FORMAT_OPTIONS = {
   playIns: [
-    ["single", "Single elimination"],
+    ["gsl", "GSL (Winners / Elimination / Decider)"],
     ["double", "Double elimination"],
-    ["other", "Round Robin"],
+    ["single", "Single elimination"],
+    ["other", "Other format"],
   ],
   group: [
     ["roundrobin", "Round Robin"],
