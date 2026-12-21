@@ -18,6 +18,7 @@ import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
 import { ModeSelect, TournamentSetup } from "./TournamentSetup.jsx";
 import { useLiveState } from "./useLiveState.js";
+import TestMode from "./TestMode.jsx";
 import { useNow } from "./useNow.js";
 
 const DRAFT_PATH = "/overlay/draft";
@@ -112,6 +113,10 @@ export default function App() {
 
   if (!state) return <div className="hub-loading">Connecting to hub server…</div>;
 
+  const isTest = new URLSearchParams(window.location.search).get("mode") === "test";
+  if (isTest) {
+    return <TestMode state={state} update={update} />;
+  }
   const tournament = state.tournament || {};
   if (!tournament.mode) {
     return <ModeSelect state={state} update={update} onOpen={(id) => update((s) => openTournamentEntry(s, id))} />;

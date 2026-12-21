@@ -406,7 +406,9 @@ function normalizeState(input) {
 		score: scoreOf(input.score),
 		show: {
 			draft: input.show?.draft !== false,
-			game: input.show?.game !== false
+			game: input.show?.game !== false,
+			bracket: input.show?.bracket !== false,
+			postgame: input.show?.postgame !== false
 		},
 		isDraftLocked: Boolean(input.isDraftLocked),
 		seriesNumber: Number.isFinite(Number(input.seriesNumber)) ? Math.max(1, Math.floor(Number(input.seriesNumber))) : 1,
@@ -497,6 +499,7 @@ function json(data, status = 200) {
 }
 var worker_default = { async fetch(request, env) {
 	const url = new URL(request.url);
+	const KEY = url.searchParams.get("mode") === "test" ? "overlay_hub_test_state" : "live";
 	if (url.pathname === "/api/state") {
 		if (request.method === "POST") {
 			const body = await request.json().catch(() => null);
