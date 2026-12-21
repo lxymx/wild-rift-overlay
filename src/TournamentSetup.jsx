@@ -1,7 +1,105 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { autoPlayInGroups, emptyTournament, emptyTournamentMatch, emptyTournamentTeam, newTournamentId } from "../shared/state.js";
 import { uploadIcon } from "./uploadIcon.js";
 import { SlotIcon } from "./SlotIcon.jsx";
+
+// Remove one tournament: its record, its match snapshots, and the open session
+// when it is the active tournament. No other league and no Test Mode data changes.
+export function deleteTournamentData(s, id) {
+  if (!id || s.tournament?.mode === "test") return s;
+  const list = Array.isArray(s.tournaments) ? s.tournaments : [];
+  const saved = list.find((item) => item.id === id) || null;
+  const active = s.tournament?.id === id ? s.tournament : null;
+  if (!saved && !active) return s;
+  const remaining = list.filter((item) => item.id !== id);
+  const keepMatch = new Set();
+  for (const league of remaining) {
+    for (const m of league?.schedule || []) if (m?.id) keepMatch.add(m.id);
+  }
+  if (s.tournament?.id !== id) {
+    for (const m of s.tournament?.schedule || []) if (m?.id) keepMatch.add(m.id);
+  }
+  const goneMatch = new Set();
+  for (const league of [saved, active]) {
+    for (const m of league?.schedule || []) if (m?.id) goneMatch.add(m.id);
+  }
+  s.tournaments = remaining;
+  if (s.matchGames && typeof s.matchGames === "object") {
+    for (const key of Object.keys(s.matchGames)) {
+      const matchId = key.split(":")[0];
+      if (goneMatch.has(matchId) && !keepMatch.has(matchId)) delete s.matchGames[key];
+    }
+  }
+  if (active) {
+    const next = emptyTournament();
+    next.id = "";
+    next.mode = "";
+    s.tournament = next;
+    s.championStats = {};
+    s.selectedMatchId = "";
+    s.gameNumber = 1;
+    s.postgame = {};
+    s.score = { blue: 0, red: 0, bestOf: 5 };
+    s.isDraftLocked = false;
+    s.draft = { step: 0 };
+  }
+  return s;
+}
+
+// Dark confirmation modal for permanent deletion. The confirm button stays
+// disabled until the user types DELETE or the tournament name.
+export function DeleteTournamentModal({ name, onCancel, onConfirm }) {
+  const [typed, setTyped] = useState("");
+  const label = (name || "Unnamed tournament").trim();
+  const value = typed.trim();
+  const matches = value.toUpperCase() === "DELETE" || (label !== "" && value.toLowerCase() === label.toLowerCase());
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === "Escape") onCancel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div
+        className="modal-card delete-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-tournament-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="delete-tournament-title" className="delete-modal-title">Delete permanently?</h3>
+        <p className="delete-modal-text">
+          Are you sure you want to permanently delete <strong>{label}</strong>? This will erase all teams, schedule
+          matches, and bracket data, and cannot be undone.
+        </p>
+        <label className="modal-field delete-confirm-field">
+          Type <code>DELETE</code> or the tournament name to confirm
+          <input
+            className="input"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder="DELETE"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <div className="modal-actions">
+          <button type="button" className="btn ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn danger" disabled={!matches} onClick={onConfirm}>
+            Yes, Delete Permanently
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Cards for saved tournaments. Click a card to open that tournament.
 export function PreviousTournaments({ items, onOpen }) {
@@ -51,6 +149,7 @@ export function ModeSelect({ state, update, onOpen }) {
   const [leagueName, setLeagueName] = useState("");
   const [leagueCover, setLeagueCover] = useState("");
   const [coverBusy, setCoverBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const previous = state.tournaments || [];
 
   function choose(mode) {
@@ -92,6 +191,13 @@ export function ModeSelect({ state, update, onOpen }) {
       return s;
     });
     setAddLeagueOpen(false);
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget?.id) return;
+    const id = deleteTarget.id;
+    update((s) => deleteTournamentData(s, id));
+    setDeleteTarget(null);
   }
 
   function openWindow(path) {
@@ -183,11 +289,19 @@ export function ModeSelect({ state, update, onOpen }) {
               ) : (
                 <div className="league-grid">
                   {previous.map((item) => (
-                    <button
-                      type="button"
+                    <div
                       className="league-card"
                       key={item.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => onOpen(item.id)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onOpen(item.id);
+                        }
+                      }}
                       title={`Open ${item.name || "Unnamed league"}`}
                     >
                       <div className="league-card-cover">
@@ -201,8 +315,19 @@ export function ModeSelect({ state, update, onOpen }) {
                       </div>
                       <div className="league-card-footer">
                         <strong className="league-card-name">{item.name || "Unnamed league"}</strong>
+                        <button
+                          type="button"
+                          className="btn small league-delete-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(item);
+                          }}
+                          title={`Delete ${item.name || "Unnamed league"}`}
+                        >
+                          Delete
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -337,6 +462,14 @@ export function ModeSelect({ state, update, onOpen }) {
           )}
         </div>
       </div>
+
+      {deleteTarget && (
+        <DeleteTournamentModal
+          name={deleteTarget.name}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+        />
+      )}
     </div>
   );
 }

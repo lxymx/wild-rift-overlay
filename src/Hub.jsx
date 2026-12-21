@@ -16,7 +16,7 @@ import {
 } from "../shared/state.js";
 import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
-import { ModeSelect, TournamentSetup } from "./TournamentSetup.jsx";
+import { DeleteTournamentModal, ModeSelect, TournamentSetup, deleteTournamentData } from "./TournamentSetup.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
 import { useNow } from "./useNow.js";
@@ -296,12 +296,7 @@ function HubPage({ state, update, connected }) {
   }
 
   function deleteTournament() {
-    update((s) => {
-      const id = s.tournament.id;
-      s.tournaments = (s.tournaments || []).filter((item) => item.id !== id);
-      s.tournament.mode = "";
-      return s;
-    });
+    update((s) => deleteTournamentData(s, s.tournament?.id));
   }
 
   function loadMatch(match) {
@@ -2040,6 +2035,7 @@ export function GameControl({ state, update, onNextGame }) {
 }
 
 function SettingsPanel({ state, update, editSetup, deleteTournament }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   function setCenterImage(url) {
     update((s) => {
       s.meta.centerImage = url;
@@ -2098,12 +2094,23 @@ function SettingsPanel({ state, update, editSetup, deleteTournament }) {
       </div>
 
       <div className="settings-block danger">
-        <h3>Delete tournament</h3>
-        <p className="muted">Remove this tournament from the list and return to leagues.</p>
-        <button className="btn ghost small" onClick={deleteTournament}>
+        <h3>Danger Zone</h3>
+        <p className="muted">Permanently delete this tournament and return to leagues.</p>
+        <button className="btn ghost small" onClick={() => setConfirmDelete(true)}>
           Delete tournament
         </button>
       </div>
+
+      {confirmDelete && (
+        <DeleteTournamentModal
+          name={state.tournament?.name}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            deleteTournament();
+          }}
+        />
+      )}
     </section>
   );
 }
