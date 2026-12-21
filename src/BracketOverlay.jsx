@@ -1,5 +1,15 @@
 import { autoPlayInGroups } from "../shared/state.js";
 import { useLiveState } from "./useLiveState.js";
+import {
+  clampTeams,
+  doubleElimData,
+  formatPreviewLabel,
+  gslData,
+  previewKind,
+  roundRobinData,
+  singleElimData,
+  swissData,
+} from "./FormatPreview.jsx";
 
 const VB_W = 1000;
 const VB_H = 700;
@@ -357,7 +367,218 @@ function PlayInBracket({ matches, teams, logo, currentMatchId, score, tagline, t
   );
 }
 
+// ---------- ?preview=true sample overlay (no saved data is read or written) ----------
+
+function SpMatch({ m }) {
+  const played = Array.isArray(m.score);
+  return (
+    <div className="sp-match">
+      <div className="sp-match-top">
+        <span>{m.tag}</span>
+        <span className={`sp-result ${played ? "done" : ""}`}>{played ? `${m.score[0]} - ${m.score[1]}` : "VS"}</span>
+      </div>
+      <div className={`sp-team ${played && m.winner === "a" ? "win" : played ? "lose" : ""}`}>
+        <span>{m.a}</span>
+        {played && <b>{m.score[0]}</b>}
+      </div>
+      <div className={`sp-team ${played && m.winner === "b" ? "win" : played ? "lose" : ""}`}>
+        <span>{m.b}</span>
+        {played && <b>{m.score[1]}</b>}
+      </div>
+    </div>
+  );
+}
+
+function SampleColumns({ columns }) {
+  return (
+    <div className="sample-columns">
+      {columns.map((col) => (
+        <div className="sample-col" key={col.label}>
+          <div className="sample-col-head">{col.label}</div>
+          <div className="sample-col-body">
+            {col.matches.map((m, i) => (
+              <SpMatch key={`${col.label}-${i}`} m={m} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SampleBracketOverlay({ params }) {
+  const rawFormat = params.get("format") || "";
+  const stageKey = params.get("stage") || "";
+  const kind = ["single", "double", "roundrobin", "swiss", "gsl"].includes(rawFormat)
+    ? rawFormat
+    : previewKind(rawFormat, "", stageKey);
+  const count = clampTeams(params.get("teams"));
+  const label = params.get("label") || formatPreviewLabel(rawFormat, "", stageKey);
+  const doubleRound = params.get("double") === "1" || /double round robin/i.test(label);
+
+  let body = null;
+  if (kind === "single") {
+    const data = singleElimData(count);
+    body = (
+      <div className="sample-single">
+        <SampleColumns columns={data.columns} />
+        <div className="sample-winner-col">
+          <div className="sample-col-head">Winner</div>
+          <div className="sample-winner">
+            <strong>{data.winner}</strong>
+            <span>Champion</span>
+          </div>
+        </div>
+      </div>
+    );
+  } else if (kind === "double") {
+    const data = doubleElimData(count);
+    body = (
+      <div className="sample-de">
+        <div className="sample-de-main">
+          <section className="sample-de-section">
+            <div className="sample-sec-label">Upper Bracket</div>
+            <SampleColumns columns={data.upper} />
+          </section>
+          <section className="sample-de-section">
+            <div className="sample-sec-label">Lower Bracket</div>
+            <SampleColumns columns={data.lower} />
+          </section>
+        </div>
+        <aside className="sample-de-side">
+          <div className="sample-col-head">Grand Final</div>
+          <SpMatch m={data.grandFinal} />
+          <div className="sample-qualified">
+            <div className="sample-qualified-head">Qualified</div>
+            <div className="sample-qualified-team">{data.qualified}</div>
+          </div>
+        </aside>
+      </div>
+    );
+  } else if (kind === "roundrobin") {
+    const data = roundRobinData(count, doubleRound);
+    const pills = data.matchups.flatMap((m) =>
+      doubleRound
+        ? [{ ...m, tag: `${m.tag} (H)` }, { tag: `${m.tag} (A)`, a: m.b, b: m.a }]
+        : [m],
+    );
+    body = (
+      <div className="sample-rr">
+        <div className="sample-rr-table">
+          <div className="sample-rr-row head">
+            <span>Rank</span>
+            <span>Team</span>
+            <span>W-L</span>
+            <span>Points</span>
+          </div>
+          {data.rows.map((row) => (
+            <div className="sample-rr-row" key={row.team}>
+              <span>{row.rank}</span>
+              <span>{row.team}</span>
+              <span>{row.wl}</span>
+              <span>{row.points}</span>
+            </div>
+          ))}
+        </div>
+        <aside className="sample-rr-side">
+          <div className="sample-col-head">{doubleRound ? "Sample Matchups · Home & Away" : "Sample Matchups"}</div>
+          <div className="sample-pills">
+            {pills.map((m) => (
+              <div className="sample-pill" key={m.tag}>
+                <span>{m.a}</span>
+                <em>VS</em>
+                <span>{m.b}</span>
+              </div>
+            ))}
+          </div>
+          {doubleRound && <p className="sample-rr-note">Double round robin: every pair plays twice.</p>}
+        </aside>
+      </div>
+    );
+  } else if (kind === "swiss") {
+    const data = swissData(count);
+    body = (
+      <div className="sample-swiss">
+        {data.columns.map((col) => (
+          <div className="sample-swiss-col" key={col.label}>
+            <div className="sample-col-head">{col.label}</div>
+            {col.pools.map((pool) => (
+              <div className={`sample-pool ${pool.status || ""}`} key={pool.record}>
+                <div className="sample-pool-head">
+                  <span>{pool.record}</span>
+                  {pool.status && <em>{pool.status === "qualified" ? "QUALIFIED" : "ELIMINATED"}</em>}
+                </div>
+                <div className="sample-pool-body">
+                  {pool.matches.map((m, i) => (
+                    <SpMatch key={`${pool.record}-${i}`} m={m} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  } else {
+    const data = gslData();
+    body = (
+      <div className="sample-gsl">
+        <div className="sample-gsl-col">
+          <div className="sample-col-head">Opening Matches</div>
+          <div className="sample-gsl-body">
+            {data.opening.map((m, i) => (
+              <SpMatch key={i} m={m} />
+            ))}
+          </div>
+        </div>
+        <div className="sample-gsl-col">
+          <div className="sample-col-head">Winners' Match</div>
+          <div className="sample-gsl-body">
+            <SpMatch m={data.winners} />
+            <div className="sample-badge green">1st Seed · {data.firstSeed} · QUALIFIED</div>
+          </div>
+        </div>
+        <div className="sample-gsl-col">
+          <div className="sample-col-head">Elimination Match</div>
+          <div className="sample-gsl-body">
+            <SpMatch m={data.elimination} />
+            <div className="sample-badge red">{data.eliminated} · ELIMINATED</div>
+          </div>
+        </div>
+        <div className="sample-gsl-col">
+          <div className="sample-col-head">Decider Match</div>
+          <div className="sample-gsl-body">
+            <SpMatch m={data.decider} />
+            <div className="sample-badge green">2nd Seed · {data.secondSeed} · QUALIFIED</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bracket-overlay sample-overlay">
+      <span className="sample-note">Sample Preview · Not Saved</span>
+      <header className="bracket-head">
+        <div className="bracket-title-wrap">
+          <span className="bracket-kicker">Sample Overlay Preview</span>
+          <h1 className="bracket-title">
+            {label} · {count} Teams
+          </h1>
+        </div>
+      </header>
+      <div className="sample-body">{body}</div>
+    </div>
+  );
+}
+
 export default function BracketOverlay() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("preview") === "true") return <SampleBracketOverlay params={params} />;
+  return <LiveBracketOverlay />;
+}
+
+function LiveBracketOverlay() {
   const { state } = useLiveState();
   if (!state) return null;
 

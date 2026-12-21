@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { autoPlayInGroups, emptyTournament, emptyTournamentMatch, emptyTournamentTeam, newTournamentId } from "../shared/state.js";
 import { uploadIcon } from "./uploadIcon.js";
 import { SlotIcon } from "./SlotIcon.jsx";
+import { FormatPreview } from "./FormatPreview.jsx";
 
 // Keep the open tournament in the Leagues array, so the grid always shows the
 // latest data for every league, including a league just created.
@@ -897,6 +898,9 @@ export function TournamentSetup({ state, update }) {
                           />
                         )}
                       </div>
+                    )}
+                    {stage.on && (
+                      <FormatPreview stageKey={key} format={stage.format} other={stage.other} teamCount={t.teamCount} />
                     )}
                   </div>
                 );
