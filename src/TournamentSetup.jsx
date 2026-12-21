@@ -5,7 +5,6 @@ import { SlotIcon } from "./SlotIcon.jsx";
 import { FormatPreview } from "./FormatPreview.jsx";
 import { PresetTeamPicker, PresetTeamsManager } from "./PresetTeams.jsx";
 import { presetInTeams, presetToTeam } from "./presetTeams.js";
-import { CastersPanel } from "./CastersOverlay.jsx";
 import { OverlayCards } from "./OverlayCards.jsx";
 
 // Keep the open tournament in the Leagues array, so the grid always shows the
@@ -329,7 +328,6 @@ export function ModeSelect({ state, update, onOpen }) {
               <p className="muted overlay-foot">
                 Add to OBS as Browser Sources (1920×1080, transparent background).
               </p>
-              <CastersPanel state={state} update={update} />
             </section>
           )}
 

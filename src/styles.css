@@ -3251,3 +3251,66 @@ h2 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Other tab: secondary overlay controls ---------- */
+
+.other-panel {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  width: 100%;
+}
+
+.other-card {
+  background: #141621;
+}
+
+.other-section-title {
+  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-size: 22px;
+  font-weight: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffffff;
+  margin: 0;
+  line-height: 1.15;
+}
+
+.casters-mode-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line, #2a2f45);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 4px;
+  background: #12141f;
+}
+
+.casters-mode-toggle button {
+  border: 0;
+  background: transparent;
+  color: #8a99b5;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.casters-mode-toggle button + button {
+  border-left: 1px solid var(--line, #2a2f45);
+}
+
+.casters-mode-toggle button:hover {
+  color: #ffffff;
+}
+
+.casters-mode-toggle button.active {
+  background: #3b6ef6;
+  color: #ffffff;
+}
+
+.caster-logo-url {
+  flex: 1;
+  min-width: 0;
+}

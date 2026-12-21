@@ -278,10 +278,18 @@ function defaultCasters() {
 		}))
 	};
 }
+function casterLogo(value) {
+	if (typeof value !== "string") return "";
+	const clean = value.trim();
+	if (ICON_PATH.test(clean)) return clean;
+	if (/^https?:\/\/\S+$/i.test(clean)) return clean.slice(0, 300);
+	return "";
+}
 function castersOf(input) {
 	const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
 	const list = Array.isArray(src.casters) ? src.casters : [];
 	const autoHide = Number(src.autoHide);
+	const layout = Number(src.layout);
 	return {
 		on: Boolean(src.on),
 		idleMode: src.idleMode === "hidden" ? "hidden" : "bar",
@@ -291,8 +299,9 @@ function castersOf(input) {
 			10,
 			15
 		].includes(autoHide) ? autoHide : 0,
+		layout: [1, 2, 3].includes(layout) ? layout : 0,
 		accent: typeof src.accent === "string" && HEX.test(src.accent) ? src.accent : "#2563EB",
-		logo: typeof src.logo === "string" && ICON_PATH.test(src.logo) ? src.logo : "",
+		logo: casterLogo(src.logo),
 		shownAt: Number.isFinite(Number(src.shownAt)) ? Math.max(0, Number(src.shownAt)) : 0,
 		casters: Array.from({ length: 3 }, (_, i) => {
 			const p = list[i] && typeof list[i] === "object" ? list[i] : {};

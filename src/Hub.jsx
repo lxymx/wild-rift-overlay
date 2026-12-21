@@ -18,8 +18,7 @@ import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
 import { baseStageMatches, computePipeline, feedPlaceholder } from "../shared/pipeline.js";
 import { DeleteTournamentModal, ModeSelect, TournamentSetup, TournamentTeamsPanel, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
-import { ScheduleControl } from "./ScheduleOverlay.jsx";
-import { CastersPanel } from "./CastersOverlay.jsx";
+import { OtherControl } from "./OtherControl.jsx";
 import { OverlayCards } from "./OverlayCards.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
@@ -376,7 +375,7 @@ function HubPage({ state, update, connected }) {
     { key: "draft", label: "Draft Control" },
     { key: "game", label: "In-Game HUD" },
     { key: "postgame", label: "Post-Game" },
-    { key: "schedule", label: "Schedule" },
+    { key: "other", label: "Other" },
     { key: "overlays", label: "Overlays" },
     { key: "settings", label: "Settings" },
   ];
@@ -505,9 +504,10 @@ function HubPage({ state, update, connected }) {
             </div>
           )}
 
-          {!matchFlow && tab === "schedule" && (
+          {!matchFlow && tab === "other" && (
             <section className="dash-view">
-              <ScheduleControl state={state} update={update} />
+              <h2 className="dash-view-title">Other</h2>
+              <OtherControl state={state} update={update} />
             </section>
           )}
 
@@ -528,7 +528,6 @@ function HubPage({ state, update, connected }) {
               <p className="muted overlay-foot">
                 Add to OBS as Browser Sources (1920×1080, transparent background).
               </p>
-              <CastersPanel state={state} update={update} />
             </section>
           )}
 

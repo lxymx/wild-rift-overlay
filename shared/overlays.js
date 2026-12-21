@@ -60,18 +60,28 @@ export function scheduleSubHeader(t) {
   return name ? `${name} | ${tagline}` : tagline;
 }
 
-// Casters shown on stream: entries with a name, up to 3. Falls back to one
-// placeholder caster so the bar still reads well while it is being set up.
+// Casters shown on stream. A fixed layout (1 = Solo, 2 = Duo, 3 = Trio / Desk)
+// shows exactly that many slots. Without a layout, filled casters are shown.
+// A placeholder keeps the bar readable while it is being set up.
 export function casterList(casters) {
   const list = Array.isArray(casters?.casters) ? casters.casters : [];
-  const filled = list
-    .slice(0, 3)
-    .map((p) => ({
-      role: String(p?.role || "").trim(),
-      name: String(p?.name || "").trim(),
-      social: String(p?.social || "").trim(),
-    }))
-    .filter((p) => p.name || p.social || p.role);
+  const slots = list.slice(0, 3).map((p) => ({
+    role: String(p?.role || "").trim(),
+    name: String(p?.name || "").trim(),
+    social: String(p?.social || "").trim(),
+  }));
+  const layout = [1, 2, 3].includes(Number(casters?.layout)) ? Number(casters.layout) : 0;
+  if (layout > 0) {
+    return Array.from({ length: layout }, (_, i) => {
+      const p = slots[i] || { role: "", name: "", social: "" };
+      return {
+        role: p.role || "CASTER",
+        name: p.name || `CASTER ${i + 1}`,
+        social: p.social,
+      };
+    });
+  }
+  const filled = slots.filter((p) => p.name || p.social || p.role);
   if (filled.length === 0) return [{ role: "CASTER", name: "CASTER NAME", social: "" }];
   return filled;
 }

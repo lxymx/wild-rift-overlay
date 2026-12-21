@@ -173,7 +173,7 @@ export function ScheduleControl({ state, update }) {
     <div className="schedule-control">
       <div className="card-head" style={{ marginBottom: 10 }}>
         <div>
-          <h2>Schedule Overlay</h2>
+          <h2 className="other-section-title">Today&apos;s Schedule / Today&apos;s Matches Control</h2>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
             Pick the unconcluded matches that appear on stream. Title on overlay: <strong style={{ color: "#fff" }}>{title}</strong>
           </p>

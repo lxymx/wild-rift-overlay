@@ -112,6 +112,9 @@ export function CastersPanel({ state, update }) {
   const testMode = new URLSearchParams(window.location.search).get("mode") === "test";
   const path = testMode ? `${CASTERS_PATH}?mode=test` : CASTERS_PATH;
   const accent = /^#[0-9a-f]{6}$/i.test(c.accent || "") ? c.accent : "#2563EB";
+  const filledCount = Math.min(3, Math.max(1, casters.filter((p) => p.name || p.social || p.role).length));
+  const layout = [1, 2, 3].includes(Number(c.layout)) ? Number(c.layout) : filledCount;
+  const idleMode = c.idleMode === "hidden" ? "hidden" : "bar";
 
   function setCasters(patch) {
     update((s) => {
@@ -157,10 +160,10 @@ export function CastersPanel({ state, update }) {
   }
 
   return (
-    <section className="card span-2 casters-panel">
+    <section className="card span-2 casters-panel other-card">
       <div className="card-head" style={{ marginBottom: 10 }}>
         <div>
-          <h2>Casters Lower Third</h2>
+          <h2 className="other-section-title">Caster Lower Thirds Control</h2>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
             Animated caster bar for the bottom of the screen. Works for 1, 2 or 3 casters.
           </p>
@@ -191,19 +194,50 @@ export function CastersPanel({ state, update }) {
             ))}
           </select>
         </label>
-        <label style={{ fontSize: 12 }}>Idle Mode (when OFF)
+        <label style={{ fontSize: 12 }}>Layout
           <select
             className="input"
-            value={c.idleMode === "hidden" ? "hidden" : "bar"}
-            onChange={(e) => setCasters({ idleMode: e.target.value })}
+            value={layout}
+            onChange={(e) => setCasters({ layout: Number(e.target.value) })}
           >
-            <option value="bar">Keep Idle Bar Visible</option>
-            <option value="hidden">Full Hide (Transparent)</option>
+            <option value={1}>1 Caster (Solo)</option>
+            <option value={2}>2 Casters (Duo)</option>
+            <option value={3}>3 Casters (Trio / Desk)</option>
           </select>
         </label>
-        <div style={{ fontSize: 12 }}>Casters Logo
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
-            <SlotIcon icon={c.logo || ""} onChange={(url) => setCasters({ logo: url })} />
+        <div style={{ fontSize: 12 }}>Idle Mode (when OFF)
+          <div className="casters-mode-toggle" role="group" aria-label="Idle mode">
+            <button
+              type="button"
+              className={idleMode === "bar" ? "active" : ""}
+              aria-pressed={idleMode === "bar"}
+              onClick={() => setCasters({ idleMode: "bar" })}
+            >
+              Keep Idle Bar Visible
+            </button>
+            <button
+              type="button"
+              className={idleMode === "hidden" ? "active" : ""}
+              aria-pressed={idleMode === "hidden"}
+              onClick={() => setCasters({ idleMode: "hidden" })}
+            >
+              Full Hide (Transparent)
+            </button>
+          </div>
+        </div>
+        <div style={{ fontSize: 12 }}>Tournament Logo
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <SlotIcon icon={c.logo || ""} onChange={(url) => setCasters({ logo: url })} />
+              <input
+                className="input caster-logo-url"
+                placeholder="/icons/logo.png or https://…"
+                aria-label="Tournament Logo URL"
+                value={c.logo || ""}
+                onChange={(e) => setCasters({ logo: e.target.value })}
+                maxLength={300}
+              />
+            </div>
             <span className="muted" style={{ fontSize: 11 }}>Empty uses the tournament logo.</span>
           </div>
         </div>
@@ -227,7 +261,7 @@ export function CastersPanel({ state, update }) {
             <label style={{ fontSize: 11 }}>Role
               <input className="input" placeholder="Play-by-Play" value={p.role || ""} onChange={(e) => setCaster(i, "role", e.target.value)} maxLength={20} />
             </label>
-            <label style={{ fontSize: 11 }}>Name
+            <label style={{ fontSize: 11 }}>Name / IGN
               <input className="input" placeholder="Caster Name" value={p.name || ""} onChange={(e) => setCaster(i, "name", e.target.value)} maxLength={28} />
             </label>
             <label style={{ fontSize: 11 }}>Social Handle
@@ -237,7 +271,7 @@ export function CastersPanel({ state, update }) {
         ))}
       </div>
       <p className="muted" style={{ fontSize: 11, margin: "8px 0 0" }}>
-        Leave a caster empty to hide it. One filled caster shows Solo, two show Duo, three show Trio / Desk.
+        The layout sets how many caster slots show on stream. Empty slots show a placeholder.
       </p>
     </section>
   );
