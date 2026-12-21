@@ -2222,6 +2222,20 @@ h2 {
   margin-top: 8px;
 }
 
+.hub-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  background: #1B1D29;
+  border: 1px solid #EF4444;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
 .delete-modal {
   gap: 14px;
 }

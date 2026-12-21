@@ -16,7 +16,7 @@ import {
 } from "../shared/state.js";
 import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
-import { DeleteTournamentModal, ModeSelect, TournamentSetup, deleteTournamentData } from "./TournamentSetup.jsx";
+import { DeleteTournamentModal, ModeSelect, TournamentSetup, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
 import { useNow } from "./useNow.js";
@@ -90,9 +90,7 @@ function resetDraftState(s) {
 function archiveActive(s) {
   if (!s.tournament || s.tournament.mode !== "tournament") return;
   if (!s.tournament.id) s.tournament.id = newTournamentId();
-  const entry = { ...structuredClone(s.tournament), championStats: structuredClone(s.championStats || {}) };
-  const list = Array.isArray(s.tournaments) ? s.tournaments : [];
-  s.tournaments = [...list.filter((item) => item.id !== entry.id), entry].slice(-50);
+  saveActiveTournament(s);
 }
 
 // Go back to a previous tournament, with its own setup and champion stats.
@@ -117,14 +115,24 @@ export default function App() {
   if (isTest) {
     return <TestMode state={state} update={update} />;
   }
+  // Every official edit keeps the open league in the shared leagues array.
+  function updateHub(fn) {
+    return update((s) => {
+      const next = fn(s);
+      if (!next) return next;
+      if (next.tournament?.mode === "tournament") saveActiveTournament(next);
+      return next;
+    });
+  }
+
   const tournament = state.tournament || {};
   if (!tournament.mode) {
-    return <ModeSelect state={state} update={update} onOpen={(id) => update((s) => openTournamentEntry(s, id))} />;
+    return <ModeSelect state={state} update={updateHub} onOpen={(id) => updateHub((s) => openTournamentEntry(s, id))} />;
   }
   if (tournament.mode === "tournament" && !tournament.setupDone) {
-    return <TournamentSetup state={state} update={update} />;
+    return <TournamentSetup state={state} update={updateHub} />;
   }
-  return <HubPage state={state} update={update} connected={connected} />;
+  return <HubPage state={state} update={updateHub} connected={connected} />;
 }
 
 function saveGameSlice(s) {
@@ -283,6 +291,7 @@ function HubPage({ state, update, connected }) {
   }
   function backToLeagues() {
     update((s) => {
+      saveActiveTournament(s);
       s.tournament.mode = "";
       return s;
     });

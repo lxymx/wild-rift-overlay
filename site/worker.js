@@ -307,7 +307,8 @@ function tournamentOf(input) {
 			advance,
 			groups
 		},
-		currentMatchId: typeof src.currentMatchId === "string" ? src.currentMatchId.slice(0, 24) : ""
+		currentMatchId: typeof src.currentMatchId === "string" ? src.currentMatchId.slice(0, 24) : "",
+		createdAt: Number.isFinite(Number(src.createdAt)) && Number(src.createdAt) > 0 ? Number(src.createdAt) : 0
 	};
 }
 function defaultState() {

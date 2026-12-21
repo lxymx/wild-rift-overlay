@@ -286,6 +286,9 @@ function tournamentOf(input) {
       teamB: teamIndexOf(raw.teamB, teamCount),
       bestOf,
       stage: ["playIns", "group", "swiss", "playoffs"].includes(raw.stage) ? raw.stage : "",
+      status: ["UPCOMING", "LIVE", "COMPLETED"].includes(raw.status) ? raw.status : "UPCOMING",
+      winner: Number.isInteger(raw.winner) ? raw.winner : -1,
+      finalScore: typeof raw.finalScore === "string" ? raw.finalScore.slice(0, 12) : "",
     };
   });
   return {
@@ -304,9 +307,11 @@ function tournamentOf(input) {
     teams,
     schedule,
     playIns: { advance, groups },
+    bracketManual: src.bracketManual && typeof src.bracketManual === "object" && !Array.isArray(src.bracketManual) ? src.bracketManual : {},
     currentMatchId: typeof src.currentMatchId === "string" ? src.currentMatchId.slice(0, 24) : "",
     startDate: typeof src.startDate === "string" ? src.startDate.slice(0, 24) : "",
     endDate: typeof src.endDate === "string" ? src.endDate.slice(0, 24) : "",
+    createdAt: Number.isFinite(Number(src.createdAt)) && Number(src.createdAt) > 0 ? Number(src.createdAt) : 0,
   };
 }
 

@@ -3,6 +3,23 @@ import { autoPlayInGroups, emptyTournament, emptyTournamentMatch, emptyTournamen
 import { uploadIcon } from "./uploadIcon.js";
 import { SlotIcon } from "./SlotIcon.jsx";
 
+// Keep the open tournament in the Leagues array, so the grid always shows the
+// latest data for every league, including a league just created.
+export function saveActiveTournament(s) {
+  const active = s.tournament;
+  if (!active || active.mode !== "tournament" || !active.id) return s;
+  const list = Array.isArray(s.tournaments) ? s.tournaments : [];
+  const clone = { ...structuredClone(active), championStats: structuredClone(s.championStats || {}) };
+  const idx = list.findIndex((item) => item.id === clone.id);
+  if (idx >= 0) {
+    const createdAt = list[idx]?.createdAt || clone.createdAt || Date.now();
+    s.tournaments = list.map((item, i) => (i === idx ? { ...clone, createdAt } : item));
+  } else {
+    s.tournaments = [...list, { ...clone, createdAt: clone.createdAt || Date.now() }].slice(-50);
+  }
+  return s;
+}
+
 // Remove one tournament: its record, its match snapshots, and the open session
 // when it is the active tournament. No other league and no Test Mode data changes.
 export function deleteTournamentData(s, id) {
@@ -149,6 +166,7 @@ export function ModeSelect({ state, update, onOpen }) {
   const [leagueName, setLeagueName] = useState("");
   const [leagueCover, setLeagueCover] = useState("");
   const [coverBusy, setCoverBusy] = useState(false);
+  const [leagueError, setLeagueError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const previous = state.tournaments || [];
 
@@ -162,11 +180,14 @@ export function ModeSelect({ state, update, onOpen }) {
   async function handleCoverFile(file) {
     if (!file) return;
     setCoverBusy(true);
+    setLeagueError("");
     try {
       const url = await uploadIcon(file);
       setLeagueCover(url);
-    } catch {
-      // ignore
+    } catch (err) {
+      console.error("Cover upload failed:", err);
+      setLeagueError("Cover upload failed. Try a smaller PNG, JPEG or WebP image.");
+      setTimeout(() => setLeagueError(""), 5000);
     } finally {
       setCoverBusy(false);
     }
@@ -174,23 +195,25 @@ export function ModeSelect({ state, update, onOpen }) {
 
   function confirmAddLeague() {
     const name = leagueName.trim();
+    if (!name) return;
     update((s) => {
-      // archive active tournament first
-      if (s.tournament && s.tournament.mode === "tournament" && s.tournament.id) {
-        const entry = { ...structuredClone(s.tournament), championStats: structuredClone(s.championStats || {}) };
-        const list = Array.isArray(s.tournaments) ? s.tournaments : [];
-        s.tournaments = [...list.filter((item) => item.id !== entry.id), entry].slice(-50);
-      }
+      // Keep any open league up to date before adding the new one.
+      saveActiveTournament(s);
       const t = emptyTournament();
       t.name = name;
       t.logo = leagueCover;
       t.mode = "tournament";
+      t.createdAt = Date.now();
       s.tournament = t;
       s.championStats = {};
       if (t.name) s.meta.event = t.name.slice(0, 40);
+      // Append the new league to the shared leagues array right away.
+      saveActiveTournament(s);
       return s;
     });
     setAddLeagueOpen(false);
+    setLeagueName("");
+    setLeagueCover("");
   }
 
   function confirmDelete() {
@@ -470,6 +493,11 @@ export function ModeSelect({ state, update, onOpen }) {
           onConfirm={confirmDelete}
         />
       )}
+      {leagueError && (
+        <div className="hub-toast" role="alert">
+          {leagueError}
+        </div>
+      )}
     </div>
   );
 }
@@ -572,8 +600,10 @@ export function TournamentSetup({ state, update }) {
   function finish() {
     update((s) => {
       if (!s.tournament.id) s.tournament.id = newTournamentId();
+      if (!s.tournament.createdAt) s.tournament.createdAt = Date.now();
       s.tournament.setupDone = true;
       if (s.tournament.name) s.meta.event = s.tournament.name.slice(0, 40);
+      saveActiveTournament(s);
       return s;
     });
   }
@@ -585,7 +615,9 @@ export function TournamentSetup({ state, update }) {
   function saveAndContinue() {
     update((s) => {
       if (!s.tournament.id) s.tournament.id = newTournamentId();
+      if (!s.tournament.createdAt) s.tournament.createdAt = Date.now();
       if (s.tournament.name) s.meta.event = s.tournament.name.slice(0, 40);
+      saveActiveTournament(s);
       return s;
     });
     setStep(1);
@@ -593,6 +625,8 @@ export function TournamentSetup({ state, update }) {
 
   function backToModes() {
     update((s) => {
+      // Exit saves the league to the Leagues grid before closing setup.
+      saveActiveTournament(s);
       s.tournament.mode = "";
       return s;
     });
