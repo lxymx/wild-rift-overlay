@@ -414,6 +414,8 @@ function normalizeState(input) {
 		seriesNumber: Number.isFinite(Number(input.seriesNumber)) ? Math.max(1, Math.floor(Number(input.seriesNumber))) : 1,
 		gameNumber: Number.isFinite(Number(input.gameNumber)) ? Math.max(1, Math.floor(Number(input.gameNumber))) : 1,
 		postgame: (input.postgame && typeof input.postgame === "object") ? input.postgame : {},
+		selectedMatchId: typeof input.selectedMatchId === "string" ? input.selectedMatchId.slice(0, 40) : "",
+		matchGames: (input.matchGames && typeof input.matchGames === "object" && !Array.isArray(input.matchGames)) ? input.matchGames : {},
 		dragonType: DRAGON_TYPES.some((d) => d.id === input.dragonType) ? input.dragonType : base.dragonType,
 		objectives: base.objectives.map((def) => {
 			const found = (Array.isArray(input.objectives) ? input.objectives : []).find((o) => o && o.id === def.id);

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { DRAFT_SEQUENCE, banSlotOfStep, championKey, draftStepMs, openPickSlot, timerRemaining } from "../shared/state.js";
 import { useLiveState } from "./useLiveState.js";
+import { matchIndicator } from "./overlayIndicator.js";
 import ClassicDraftOverlay from "./ClassicDraftOverlay.jsx";
 import { useNow } from "./useNow.js";
 
@@ -79,6 +80,7 @@ export default function DraftOverlay() {
   return (
     <div className={`draft-overlay ${visible ? "is-visible" : "is-hidden"}`}>
       <div className="draft-scrim" />
+      <div style={{ position: "absolute", top: 12, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1, fontFamily: "sans-serif" }}>{matchIndicator(state)}</div>
 
       {sponsors.length > 0 && (
         <div className="draft-topbar">

@@ -127,6 +127,144 @@ export default function App() {
   return <HubPage state={state} update={update} connected={connected} />;
 }
 
+function saveGameSlice(s) {
+  const mId = s.selectedMatchId || s.tournament?.currentMatchId || "";
+  const gNo = s.gameNumber || 1;
+  if (!mId) return;
+  if (!s.matchGames || typeof s.matchGames !== "object") s.matchGames = {};
+  s.matchGames[`${mId}:${gNo}`] = {
+    teams: structuredClone(s.teams),
+    clock: structuredClone(s.clock),
+    objectives: structuredClone(s.objectives),
+    dragonType: s.dragonType,
+    timer: structuredClone(s.timer),
+    draft: structuredClone(s.draft),
+    score: structuredClone(s.score),
+    postgame: structuredClone(s.postgame || {}),
+    isDraftLocked: Boolean(s.isDraftLocked),
+    completed: Boolean(s.postgame?.blue?.result),
+  };
+}
+
+function switchMatchGame(s, matchId, gameNo) {
+  const schedule = s.tournament?.schedule || [];
+  const match = schedule.find((m) => m.id === matchId);
+  if (!match) return s;
+  const curId = s.selectedMatchId || s.tournament?.currentMatchId || "";
+  if (curId) saveGameSlice(s);
+  const rawBo = Number(match.bestOf);
+  const bestOf = [1, 3, 5, 7].includes(rawBo) ? rawBo : 5;
+  const idx = schedule.findIndex((m) => m.id === matchId);
+  s.selectedMatchId = matchId;
+  s.tournament.currentMatchId = matchId;
+  s.gameNumber = Math.max(1, Math.min(bestOf, Number(gameNo) || 1));
+  s.seriesNumber = idx >= 0 ? idx + 1 : 1;
+  const key = `${matchId}:${s.gameNumber}`;
+  const saved = s.matchGames?.[key];
+  if (saved) {
+    s.teams = structuredClone(saved.teams);
+    s.clock = structuredClone(saved.clock);
+    s.objectives = structuredClone(saved.objectives);
+    s.dragonType = saved.dragonType || s.dragonType;
+    s.timer = structuredClone(saved.timer);
+    s.draft = structuredClone(saved.draft);
+    s.score = { ...structuredClone(saved.score), bestOf };
+    s.postgame = structuredClone(saved.postgame || {});
+    s.isDraftLocked = Boolean(saved.isDraftLocked);
+  } else {
+    const setupTeam = (side, index) => {
+      const team = s.tournament.teams?.[index];
+      const picks = emptySlots();
+      const players = team?.players || [];
+      picks.forEach((slot, i) => {
+        slot.player = (players[i] || "").slice(0, 16);
+      });
+      s.teams[side].name = (team?.name || (side === "blue" ? "BLUE" : "RED")).slice(0, 20);
+      s.teams[side].coach = (team?.coach || "").slice(0, 24);
+      s.teams[side].logo = team?.logo || s.tournament.logo || "";
+      if (team?.color) s.teams[side].banColor = team.color;
+      s.teams[side].picks = picks;
+      s.teams[side].bans = emptySlots();
+    };
+    setupTeam("blue", match.teamA);
+    setupTeam("red", match.teamB);
+    s.clock = { baseMs: 0, startedAt: null };
+    s.objectives = (s.objectives || []).map((o) => ({
+      ...o, kills: 0, killTimes: [], killWallTimes: [], killSides: [], dragonTypes: [],
+    }));
+    const durationMs = s.timer?.durationMs || draftStepMs(0, s.timer);
+    s.timer = { durationMs, baseMs: durationMs, remainingMs: durationMs, endsAt: null, running: false };
+    s.draft = { step: 0 };
+    s.score = { blue: 0, red: 0, bestOf };
+    s.postgame = {};
+    s.isDraftLocked = false;
+  }
+  return s;
+}
+
+function MatchGameBar({ state, update }) {
+  const schedule = state.tournament?.schedule || [];
+  const matchId = state.selectedMatchId || state.tournament?.currentMatchId || "";
+  const match = schedule.find((m) => m.id === matchId);
+  const rawBo = Number(match?.bestOf);
+  const bestOf = [1, 3, 5, 7].includes(rawBo) ? rawBo : 5;
+  const gameNo = Math.min(bestOf, state.gameNumber || 1);
+  if (schedule.length === 0) return null;
+
+  const tagOf = (idx) => {
+    const team = state.tournament?.teams?.[idx];
+    return team?.tag || (team?.name || "TBD").slice(0, 4).toUpperCase();
+  };
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 14, padding: "10px 12px", background: "#141621", border: "1px solid #1f2233", borderRadius: 10 }}>
+      <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 8 }}>
+        Match
+        <select
+          className="input"
+          value={matchId}
+          onChange={(e) => update((s) => switchMatchGame(s, e.target.value, 1))}
+          style={{ minWidth: 220 }}
+        >
+          {!match && <option value="">Select a match…</option>}
+          {schedule.map((m) => (
+            <option key={m.id} value={m.id}>
+              {tagOf(m.teamA)} vs {tagOf(m.teamB)} (Bo{m.bestOf || 5})
+            </option>
+          ))}
+        </select>
+      </label>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        {Array.from({ length: bestOf }, (_, i) => i + 1).map((g) => {
+          const key = `${matchId}:${g}`;
+          const saved = state.matchGames?.[key];
+          const done = Boolean(saved?.completed) || (g === gameNo && Boolean(state.postgame?.blue?.result));
+          const active = g === gameNo;
+          return (
+            <button
+              key={g}
+              type="button"
+              onClick={() => update((s) => switchMatchGame(s, matchId, g))}
+              style={{
+                padding: "5px 12px",
+                borderRadius: 999,
+                fontSize: 12,
+                cursor: "pointer",
+                border: active ? "1px solid #3B6EF6" : "1px solid #2a2f45",
+                background: active ? "#3B6EF6" : "transparent",
+                color: "#fff",
+                fontWeight: active ? 700 : 500,
+              }}
+            >
+              {done ? "✓ " : ""}Game {g}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function HubPage({ state, update, connected }) {
   const [tab, setTabState] = useState("overview");
   const [matchFlow, setMatchFlow] = useState(null);
@@ -202,6 +340,7 @@ function HubPage({ state, update, connected }) {
       s.timer.remainingMs = ms;
       s.timer.endsAt = null;
       s.tournament.currentMatchId = match.id;
+      s.selectedMatchId = match.id;
       const idx = (s.tournament.schedule || []).findIndex((m) => m.id === match.id);
       s.seriesNumber = idx >= 0 ? idx + 1 : (s.seriesNumber || 1);
       s.gameNumber = 1;
@@ -302,6 +441,7 @@ function HubPage({ state, update, connected }) {
 
           {!matchFlow && tab === "draft" && (
             <section className="dash-view">
+              <MatchGameBar state={state} update={update} />
               <div className="version-switcher">
                 <span className="muted">Draft Overlay Version</span>
                 <select
@@ -319,13 +459,15 @@ function HubPage({ state, update, connected }) {
 
           {!matchFlow && tab === "game" && (
             <section className="dash-view">
+              <MatchGameBar state={state} update={update} />
               <GameControl state={state} update={update} onNextGame={() => openTab("draft")} />
             </section>
           )}
 
           {!matchFlow && tab === "postgame" && (
             <section className="dash-view">
-              <PostGameEditor state={state} update={update} />
+              <MatchGameBar state={state} update={update} />
+              <PostGameEditor key={`${state.selectedMatchId || state.tournament?.currentMatchId || ""}-${state.gameNumber || 1}`} state={state} update={update} />
             </section>
           )}
 

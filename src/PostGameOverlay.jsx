@@ -1,4 +1,5 @@
 import { useLiveState } from "./useLiveState.js";
+import { matchIndicator } from "./overlayIndicator.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Dragon", "Support"];
 
@@ -54,6 +55,7 @@ export default function PostGameOverlay() {
     <div style={{ width: 1920, height: 1080, overflow: "hidden", position: "relative", background: "transparent", fontFamily: font, color: "#fff" }}>
       <style>{`html, body, #root { background: transparent !important; }`}</style>
 
+      <div style={{ position: "absolute", top: 12, left: 16, zIndex: 60, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 12px", borderRadius: 6, fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>{matchIndicator(state)}</div>
       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: "24px 60px", boxSizing: "border-box" }}>
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 60, height: 150, flexShrink: 0 }}>

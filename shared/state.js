@@ -423,7 +423,7 @@ export function gameMs(clock, now = Date.now()) {
 }
 
 export function scoreOf(input) {
-  const bestOf = [3, 5, 7].includes(Number(input?.bestOf)) ? Number(input.bestOf) : 5;
+  const bestOf = [1, 3, 5, 7].includes(Number(input?.bestOf)) ? Number(input.bestOf) : 5;
   const need = Math.ceil(bestOf / 2);
   const clamp = (value) => Math.max(0, Math.min(need, Math.floor(Number(value) || 0)));
   return { blue: clamp(input?.blue), red: clamp(input?.red), bestOf };
