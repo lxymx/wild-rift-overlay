@@ -2634,3 +2634,92 @@ h2 {
   border: 1px solid rgba(239, 68, 68, 0.35);
   color: #fca5a5;
 }
+
+/* ---- Stage-to-stage qualification pipeline (Bracket tab) ---- */
+.pipeline-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pipeline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #2b3350;
+  background: #161b2b;
+  color: #a9b4d0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.pipeline-badge-sep {
+  color: #4b5570;
+  font-size: 11px;
+}
+
+.pipeline-panel {
+  background: #141621;
+  border: 1px solid #1f2233;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.pipeline-qualified-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pipeline-qualified-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pipeline-slot-label {
+  width: 100px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.pipeline-qualified-row .input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.pipeline-current {
+  min-width: 72px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-align: right;
+}
+
+.pipeline-current.is-set {
+  color: #86efac;
+}
+
+.pipeline-foot {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #7c88a6;
+}
+
+.pipeline-feed-hint {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -2px 0 8px;
+  font-size: 11px;
+  color: #8aa2d6;
+}

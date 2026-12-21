@@ -16,6 +16,7 @@ import {
 } from "../shared/state.js";
 import { CHAMPION_NAMES, championIcon } from "./championIcons.js";
 import { SlotIcon } from "./SlotIcon.jsx";
+import { baseStageMatches, computePipeline, feedPlaceholder } from "../shared/pipeline.js";
 import { DeleteTournamentModal, ModeSelect, TournamentSetup, deleteTournamentData, saveActiveTournament } from "./TournamentSetup.jsx";
 import { useLiveState } from "./useLiveState.js";
 import TestMode from "./TestMode.jsx";
@@ -1347,69 +1348,96 @@ function MatchFlow({ state, update, match, step, setStep, onClose }) {
 function BracketEditor({ state, update }) {
   const t = state.tournament || {};
   const teams = t.teams || [];
-  const stages = t.stages || {};
-  const enabledStages = ["playIns", "group", "swiss", "playoffs"].filter((k) => stages[k]?.on);
   const stageLabels = { playIns: "Play-Ins", group: "Group Stage", swiss: "Swiss Stage", playoffs: "Playoffs / Knockout" };
+  const pipeline = computePipeline(t);
+  const enabledStages = pipeline.order;
   const [activeStage, setActiveStage] = useState(enabledStages[0] || "playIns");
+  const stageKey = enabledStages.includes(activeStage) ? activeStage : enabledStages[0] || activeStage;
 
-  const bm = (t.bracketManual && t.bracketManual[activeStage]) || {};
+  const bm = (t.bracketManual && t.bracketManual[stageKey]) || {};
   const override = Boolean(bm.override);
-  const matches = Array.isArray(bm.matches) ? bm.matches : null;
-
-  function stageMatches() {
-    if (matches) return matches;
-    if (activeStage === "playIns") {
-      // synthesize 6
-      return Array.from({ length: 6 }, (_, i) => ({ teamA: -1, teamB: -1, bestOf: 5, status: "UPCOMING", finalScore: "", winner: -1, roundLabel: "", seedA: "", seedB: "" }));
-    }
-    return (t.schedule || []).filter((m) => m.stage === activeStage);
-  }
+  const stageView = pipeline.stages[stageKey] || null;
+  const baseList = baseStageMatches(t, stageKey, teams);
+  const list = stageView ? stageView.matches : baseList;
+  const qualifiers = stageView ? stageView.qualifiers : [];
+  const isFinalStage = stageView ? stageView.isFinal : true;
+  const prevStage = stageView?.prevKey || "";
+  const nextStage = stageView?.nextKey || "";
+  const qualifyCount = stageView?.qualifyCount || 1;
 
   function updateStage(patch) {
     update((s) => {
       const tr = s.tournament;
       if (!tr.bracketManual) tr.bracketManual = {};
-      const cur = tr.bracketManual[activeStage] || {};
-      tr.bracketManual[activeStage] = { ...cur, ...patch };
+      const cur = tr.bracketManual[stageKey] || {};
+      tr.bracketManual[stageKey] = { ...cur, ...patch };
+      return s;
+    });
+  }
+
+  function updatePipeline(patch) {
+    update((s) => {
+      const tr = s.tournament;
+      if (!tr.pipeline || typeof tr.pipeline !== "object") tr.pipeline = {};
+      tr.pipeline[stageKey] = { ...(tr.pipeline[stageKey] || {}), ...patch };
       return s;
     });
   }
 
   function updateMatch(idx, patch) {
-    const cur = stageMatches();
-    const next = cur.map((m, i) => (i === idx ? { ...m, ...patch } : m));
-    updateStage({ matches: next, override: true });
+    const cur = baseList.map((m) => ({ ...m }));
+    while (cur.length <= idx) {
+      cur.push({ teamA: -1, teamB: -1, bestOf: 5, status: "UPCOMING", finalScore: "", winner: -1, roundLabel: "", seedA: "", seedB: "", stage: stageKey });
+    }
+    cur[idx] = { ...cur[idx], ...patch };
+    updateStage({ matches: cur, override: true });
+  }
+
+  function updateQualifiedSlot(slotIdx, value) {
+    if (slotIdx === 0) {
+      updateStage({ qualified: value });
+      return;
+    }
+    const cur = Array.isArray(bm.qualifiedList) ? bm.qualifiedList.slice() : [];
+    while (cur.length <= slotIdx) cur.push(-1);
+    cur[slotIdx] = value;
+    updateStage({ qualifiedList: cur });
+  }
+
+  function updateSource(slotIdx, matchIdx) {
+    const cur = qualifiers.map((q) => q.sourceMatch);
+    cur[slotIdx] = matchIdx;
+    updatePipeline({ sources: cur });
   }
 
   function resetStage() {
     if (!window.confirm("Reset this stage bracket to default TBD slots?")) return;
     update((s) => {
       const tr = s.tournament;
-      if (tr.bracketManual) delete tr.bracketManual[activeStage];
+      if (tr.bracketManual) delete tr.bracketManual[stageKey];
+      if (tr.pipeline) delete tr.pipeline[stageKey];
       return s;
     });
   }
 
   const appearance = bm || {};
   const defaultTitles = { playIns: "PLAY-IN STAGE", group: "GROUP STAGE", swiss: "SWISS STAGE", playoffs: "PLAYOFFS" };
-  const title = appearance.title || defaultTitles[activeStage] || "";
+  const title = appearance.title || defaultTitles[stageKey] || "";
   const tagline = appearance.tagline || "";
   const accentMode = appearance.accentMode || "solid";
   const accentColor = appearance.accentColor || "#331C5A";
   const accentColor2 = appearance.accentColor2 || "#5a2d8a";
 
-  const list = stageMatches();
-
   function copyUrl() {
-    const url = `${window.location.origin}/overlay/bracket?stage=${BRACKET_PARAM[activeStage] || activeStage}`;
+    const url = `${window.location.origin}/overlay/bracket?stage=${BRACKET_PARAM[stageKey] || stageKey}`;
     navigator.clipboard?.writeText(url);
   }
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
         {enabledStages.map((k) => (
-          <button key={k} className={`btn small ${activeStage === k ? "primary" : "ghost"}`} onClick={() => setActiveStage(k)}>{stageLabels[k]}</button>
+          <button key={k} className={`btn small ${stageKey === k ? "primary" : "ghost"}`} onClick={() => setActiveStage(k)}>{stageLabels[k]}</button>
         ))}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
           <button className="btn small" onClick={copyUrl}>Copy Bracket URL</button>
@@ -1417,6 +1445,17 @@ function BracketEditor({ state, update }) {
           <button className="btn small ghost" onClick={resetStage}>Reset Stage</button>
         </div>
       </div>
+
+      {stageView ? (
+        <div className="pipeline-badges">
+          {prevStage && <span className="pipeline-badge">Feeds from ← {stageLabels[prevStage]}</span>}
+          {prevStage && nextStage && <span className="pipeline-badge-sep">|</span>}
+          {nextStage && <span className="pipeline-badge">Advances to → {stageLabels[nextStage]}</span>}
+          {!prevStage && !nextStage && <span className="pipeline-badge">Single enabled stage</span>}
+        </div>
+      ) : (
+        <p className="muted" style={{ fontSize: 12, marginBottom: 12 }}>No stages are enabled. Turn on stages in Tournament Setup to build the pipeline.</p>
+      )}
 
       {/* Appearance panel */}
       <div style={{ background: "#141621", border: "1px solid #1f2233", borderRadius: 12, padding: 12, marginBottom: 12 }}>
@@ -1448,12 +1487,6 @@ function BracketEditor({ state, update }) {
               </div>
             </label>
           )}
-          <div style={{ fontSize: 12 }}>Qualified Team (QUALIFIED box)
-            <select className="input" value={appearance.qualified ?? -1} onChange={(e) => updateStage({ qualified: Number(e.target.value) })}>
-              <option value={-1}>Auto (winner of Grand Final)</option>
-              {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || tm.tag || `Team ${ti + 1}`}</option>)}
-            </select>
-          </div>
           <div style={{ fontSize: 12 }}>Tournament Logo (1:1 square)
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
               <div style={{ width: 58, height: 58, flex: "none", aspectRatio: "1 / 1", borderRadius: 8, border: "1px solid var(--line)", background: t.logo ? "transparent" : "#331C5A", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
@@ -1465,6 +1498,46 @@ function BracketEditor({ state, update }) {
           </div>
         </div>
       </div>
+
+      {stageView && (
+        <div className="pipeline-panel">
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Qualification Pipeline</div>
+          {!isFinalStage && (
+            <label style={{ fontSize: 12, display: "block", marginBottom: 10, maxWidth: 220 }}>Qualifying Slots
+              <select className="input" value={qualifyCount} onChange={(e) => updatePipeline({ qualifyCount: Number(e.target.value) })}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>Top {n}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="pipeline-qualified-list">
+            {qualifiers.map((q, qi) => (
+              <div key={qi} className="pipeline-qualified-row">
+                <span className="pipeline-slot-label">QUALIFIED #{qi + 1}</span>
+                {!isFinalStage && (
+                  <select className="input" value={q.sourceMatch} onChange={(e) => updateSource(qi, Number(e.target.value))} title="Qualifying match">
+                    <option value={-1}>Auto (last match)</option>
+                    {list.map((m, mi) => (
+                      <option key={mi} value={mi}>Match {mi + 1}{m.roundLabel ? ` · ${m.roundLabel}` : ""} winner</option>
+                    ))}
+                  </select>
+                )}
+                <select className="input" value={q.pinned ? q.team : -1} onChange={(e) => updateQualifiedSlot(qi, Number(e.target.value))} title="Manual qualified override">
+                  <option value={-1}>Auto{!isFinalStage ? ` (Match ${q.sourceMatch + 1} winner)` : ""}</option>
+                  {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || tm.tag || `Team ${ti + 1}`}</option>)}
+                </select>
+                <span className={`pipeline-current ${q.team >= 0 ? "is-set" : ""}`}>
+                  {q.team >= 0 ? (teams[q.team]?.tag || teams[q.team]?.name || `Team ${q.team + 1}`) : "TBD"}
+                </span>
+              </div>
+            ))}
+          </div>
+          {nextStage && (
+            <div className="pipeline-foot">
+              Qualifiers fill the first slots of {stageLabels[nextStage]} automatically. Next-stage placeholders: {qualifiers.map((_, qi) => feedPlaceholder(stageKey, qi)).join(", ")}.
+            </div>
+          )}
+        </div>
+      )}
 
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <button className="btn primary small" onClick={() => { updateStage({ override: true }); }}>Save & Sync Overlay</button>
@@ -1478,39 +1551,49 @@ function BracketEditor({ state, update }) {
               <span style={{ fontWeight: 700, fontSize: 12 }}>Match {idx + 1}</span>
               <input className="input" style={{ flex: 1 }} placeholder="Round label (e.g. ROUND 1 UPPER BRACKET)" value={m.roundLabel || ""} onChange={(e) => updateMatch(idx, { roundLabel: e.target.value })} />
             </div>
+            {(m.feedA || m.feedB) && (
+              <div className="pipeline-feed-hint">
+                {m.feedA && <span>Slot A: {m.feedA} (auto)</span>}
+                {m.feedB && <span>Slot B: {m.feedB} (auto)</span>}
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <div>
                 <div style={{ fontSize: 11, color: "#94a3b8" }}>Team A</div>
-                <select className="input" value={m.teamA ?? -1} onChange={(e) => updateMatch(idx, { teamA: Number(e.target.value) })}>
-                  <option value={-1}>TBD</option>
+                <select className="input" value={m.teamA ?? -1} onChange={(e) => updateMatch(idx, { teamA: Number(e.target.value), winner: -1 })}>
+                  <option value={-1}>{m.feedA ? `${m.feedA} (auto)` : "TBD"}</option>
                   {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
                 </select>
                 <input className="input" placeholder="Seed tag (optional)" value={m.seedA || ""} onChange={(e) => updateMatch(idx, { seedA: e.target.value })} />
               </div>
               <div>
                 <div style={{ fontSize: 11, color: "#94a3b8" }}>Team B</div>
-                <select className="input" value={m.teamB ?? -1} onChange={(e) => updateMatch(idx, { teamB: Number(e.target.value) })}>
-                  <option value={-1}>TBD</option>
+                <select className="input" value={m.teamB ?? -1} onChange={(e) => updateMatch(idx, { teamB: Number(e.target.value), winner: -1 })}>
+                  <option value={-1}>{m.feedB ? `${m.feedB} (auto)` : "TBD"}</option>
                   {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
                 </select>
                 <input className="input" placeholder="Seed tag (optional)" value={m.seedB || ""} onChange={(e) => updateMatch(idx, { seedB: e.target.value })} />
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
-              <select className="input" value={m.status || "UPCOMING"} onChange={(e) => updateMatch(idx, { status: e.target.value })}>
+              <select className="input" value={m.status || "UPCOMING"} onChange={(e) => {
+                const value = e.target.value;
+                if (value === "COMPLETED") updateMatch(idx, { status: value, finalScore: m.finalScore || "1 - 0" });
+                else updateMatch(idx, { status: value, finalScore: "", winner: -1 });
+              }}>
                 <option value="UPCOMING">Upcoming (VS)</option>
                 <option value="COMPLETED">Completed (Score)</option>
               </select>
-              {m.status === "COMPLETED" && (
+              {(m.status === "COMPLETED" || m.finalScore) && (
                 <>
                   <input type="number" className="input" style={{ width: 60 }} value={m.finalScore?.split("-")[0]?.trim() || 0} onChange={(e) => {
                     const b = (m.finalScore?.split("-")[1] || "0").trim();
-                    updateMatch(idx, { finalScore: `${e.target.value} - ${b}` });
+                    updateMatch(idx, { finalScore: `${e.target.value} - ${b}`, winner: -1 });
                   }} />
                   <span>-</span>
                   <input type="number" className="input" style={{ width: 60 }} value={m.finalScore?.split("-")[1]?.trim() || 0} onChange={(e) => {
                     const a = (m.finalScore?.split("-")[0] || "0").trim();
-                    updateMatch(idx, { finalScore: `${a} - ${e.target.value}` });
+                    updateMatch(idx, { finalScore: `${a} - ${e.target.value}`, winner: -1 });
                   }} />
                 </>
               )}
@@ -1520,27 +1603,9 @@ function BracketEditor({ state, update }) {
                 <option value={7}>Bo7</option>
               </select>
             </div>
-            {/* QUALIFIED editor only for last slot of play-ins */}
-            {activeStage === "playIns" && idx === 5 && (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontSize: 11, color: "#94a3b8" }}>Qualified Team</div>
-                <select className="input" value={appearance.qualified ?? -1} onChange={(e) => updateStage({ qualified: Number(e.target.value) })}>
-                  <option value={-1}>TBD</option>
-                  {teams.map((tm, ti) => <option key={ti} value={ti}>{tm.name || `Team ${ti + 1}`}</option>)}
-                </select>
-              </div>
-            )}
           </div>
         ))}
       </div>
-
-      {/* Preview Qualified */}
-      {activeStage === "playIns" && (
-        <div style={{ marginTop: 12, padding: 10, background: "#1f2233", borderRadius: 8 }}>
-          <div style={{ fontSize: 11, color: "#94a3b8" }}>QUALIFIED (preview)</div>
-          <div>{appearance.qualified >= 0 ? (teams[appearance.qualified]?.name || "TBD") : "TBD"}</div>
-        </div>
-      )}
     </div>
   );
 }

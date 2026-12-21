@@ -216,6 +216,7 @@ export function emptyTournament(id = newTournamentId(), mode = "tournament") {
     teams: [],
     schedule: [],
     playIns: { advance: 2, groups: autoPlayInGroups(8) },
+    pipeline: {},
     currentMatchId: "",
     startDate: "",
     endDate: "",
@@ -245,6 +246,23 @@ function stageOf(input, key, legacyElimination) {
   else if (!isObj && legacyElimination === "double") format = "double";
   const other = isObj && typeof raw.other === "string" ? raw.other.slice(0, 40) : "";
   return { on, format, other };
+}
+
+function pipelineOf(input) {
+  const out = {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) return out;
+  for (const key of ["playIns", "group", "swiss", "playoffs"]) {
+    const raw = input[key];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = {};
+    const q = Math.floor(Number(raw.qualifyCount));
+    if (Number.isFinite(q) && q >= 1) entry.qualifyCount = Math.min(8, q);
+    if (Array.isArray(raw.sources)) {
+      entry.sources = raw.sources.slice(0, 8).map((v) => (Number.isInteger(v) && v >= 0 ? Math.min(63, v) : -1));
+    }
+    out[key] = entry;
+  }
+  return out;
 }
 
 function tournamentOf(input) {
@@ -308,6 +326,7 @@ function tournamentOf(input) {
     schedule,
     playIns: { advance, groups },
     bracketManual: src.bracketManual && typeof src.bracketManual === "object" && !Array.isArray(src.bracketManual) ? src.bracketManual : {},
+    pipeline: pipelineOf(src.pipeline),
     currentMatchId: typeof src.currentMatchId === "string" ? src.currentMatchId.slice(0, 24) : "",
     startDate: typeof src.startDate === "string" ? src.startDate.slice(0, 24) : "",
     endDate: typeof src.endDate === "string" ? src.endDate.slice(0, 24) : "",

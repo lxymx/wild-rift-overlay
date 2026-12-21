@@ -237,6 +237,20 @@ function stageOf(input, key, legacyElimination) {
 		other
 	};
 }
+function pipelineOf(input) {
+	const out = {};
+	if (!input || typeof input !== "object" || Array.isArray(input)) return out;
+	for (const key of ["playIns", "group", "swiss", "playoffs"]) {
+		const raw = input[key];
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+		const entry = {};
+		const q = Math.floor(Number(raw.qualifyCount));
+		if (Number.isFinite(q) && q >= 1) entry.qualifyCount = Math.min(8, q);
+		if (Array.isArray(raw.sources)) entry.sources = raw.sources.slice(0, 8).map((v) => (Number.isInteger(v) && v >= 0 ? Math.min(63, v) : -1));
+		out[key] = entry;
+	}
+	return out;
+}
 function tournamentOf(input) {
 	const src = input && typeof input === "object" ? input : {};
 	const mode = src.mode === "test" || src.mode === "tournament" ? src.mode : "";
@@ -248,6 +262,7 @@ function tournamentOf(input) {
 		const fallback = emptyTournamentTeam(i);
 		return {
 			name: typeof t.name === "string" ? t.name.slice(0, 24) : "",
+			tag: typeof t.tag === "string" ? t.tag.slice(0, 4).toUpperCase() : "",
 			color: typeof t.color === "string" && HEX.test(t.color) ? t.color : fallback.color,
 			logo: typeof t.logo === "string" && ICON_PATH.test(t.logo) ? t.logo : "",
 			coach: typeof t.coach === "string" ? t.coach.slice(0, 24) : "",
@@ -300,6 +315,7 @@ function tournamentOf(input) {
 			playoffs: stageOf(src.stages, "playoffs", src.elimination)
 		},
 		bracketManual: (src.bracketManual && typeof src.bracketManual === "object") ? src.bracketManual : {},
+		pipeline: pipelineOf(src.pipeline),
 		teamCount,
 		teams,
 		schedule,
