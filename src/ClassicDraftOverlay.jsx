@@ -1,75 +1,115 @@
-import { Fragment } from "react";
-import { DRAFT_SEQUENCE, banSlotOfStep, openPickSlot, timerRemaining, draftStepMs } from "../shared/state.js";
+import { DRAFT_SEQUENCE, championKey, openPickSlot } from "../shared/state.js";
+import { championIcon } from "./championIcons.js";
 import { useLiveState } from "./useLiveState.js";
-import { useNow } from "./useNow.js";
+
+const ROLE_ICONS = [
+  "/roles/role-top.png",
+  "/roles/role-jungle.png",
+  "/roles/role-middle.png",
+  "/roles/role-bottom.png",
+  "/roles/role-utility.png",
+];
+
+// Pick/Ban %, Pick % and W-L for the champion in the active pick slot.
+function championStat(state, name) {
+  const repo = state.championStats || {};
+  let totalPicks = 0;
+  let totalBans = 0;
+  for (const key of Object.keys(repo)) {
+    totalPicks += repo[key].picks || 0;
+    totalBans += repo[key].bans || 0;
+  }
+  const s = repo[championKey(name)] || { picks: 0, bans: 0, wins: 0, losses: 0 };
+  const pb = totalPicks + totalBans > 0 ? ((s.picks + s.bans) / (totalPicks + totalBans)) * 100 : 0;
+  const pr = totalPicks > 0 ? (s.picks / totalPicks) * 100 : 0;
+  return { pb: `${pb.toFixed(1)}%`, pickRate: `${pr.toFixed(1)}%`, wl: `${s.wins}W - ${s.losses}L` };
+}
+
+function PickCard({ slot, index, activeIndex, stat }) {
+  const filled = Boolean(slot.name || slot.icon);
+  const art = filled ? championIcon(slot.name, "splash") || slot.icon : "";
+  const isActive = activeIndex === index;
+  const featured = isActive && filled;
+  const label = slot.player || (filled ? slot.name : "");
+  return (
+    <div className={`classic-pick ${filled ? "filled" : "empty"} ${isActive ? "active" : ""} ${featured ? "featured" : ""}`}>
+      {art && <img className="classic-pick-art" src={art} alt="" />}
+      <div className="classic-pick-shade" />
+      <img className="classic-role-icon" src={ROLE_ICONS[index]} alt="" />
+      {featured && (
+        <div className="classic-pick-stats">
+          <div className="classic-stat-block">
+            <strong>{stat.pb}</strong>
+            <span>Pick/Ban</span>
+          </div>
+          <div className="classic-stat-block">
+            <strong>{stat.pickRate}</strong>
+            <span>Pick</span>
+          </div>
+          <div className="classic-stat-wl">{stat.wl}</div>
+        </div>
+      )}
+      {featured && <span className="classic-champ-name">{slot.name}</span>}
+      {label && <span className="classic-pick-name">{label}</span>}
+    </div>
+  );
+}
 
 export default function ClassicDraftOverlay() {
   const { state } = useLiveState();
   if (!state) return null;
+
   const visible = state.show.draft;
   const active = DRAFT_SEQUENCE[state.draft.step];
   const need = Math.ceil(state.score.bestOf / 2);
+  const blue = state.teams.blue;
+  const red = state.teams.red;
+  const blueTag = (blue.name || "BLUE").trim();
+  const redTag = (red.name || "RED").trim();
 
-  const roleIcons = ["/roles/role-top.png", "/roles/role-jungle.png", "/roles/role-middle.png", "/roles/role-bottom.png", "/roles/role-utility.png"];
+  const activePickIndex = (side) => {
+    if (active.side !== side || active.phase !== "pick") return -1;
+    const team = state.teams[side];
+    return openPickSlot(team, state.draft.step);
+  };
+  const blueActive = activePickIndex("blue");
+  const redActive = activePickIndex("red");
 
   return (
     <div className={`classic-draft ${visible ? "is-visible" : "is-hidden"}`}>
       <div className="classic-canvas">
-        {/* Ban strip */}
+        {/* Ban strip: 5 slots on each side, flush with the screen edges. */}
         <div className="classic-ban-strip">
           <div className="classic-bans blue">
-            {state.teams.blue.bans.map((slot, i) => (
+            {blue.bans.map((slot, i) => (
               <div key={i} className={`classic-ban ${slot.icon ? "filled" : "empty"}`}>
-                {slot.icon ? (
-                  <img src={slot.icon} alt="" />
-                ) : (
-                  <span className="classic-ban-slash">\</span>
-                )}
+                {slot.icon ? <img src={slot.icon} alt="" /> : <span className="classic-ban-slash" />}
               </div>
             ))}
           </div>
           <div className="classic-bans red">
-            {state.teams.red.bans.map((slot, i) => (
+            {red.bans.map((slot, i) => (
               <div key={i} className={`classic-ban ${slot.icon ? "filled" : "empty"}`}>
-                {slot.icon ? (
-                  <img src={slot.icon} alt="" />
-                ) : (
-                  <span className="classic-ban-slash">\</span>
-                )}
+                {slot.icon ? <img src={slot.icon} alt="" /> : <span className="classic-ban-slash" />}
               </div>
             ))}
           </div>
         </div>
 
-        {/* Main bottom pick bar */}
+        {/* Main bottom bar: 5 player columns per side around the match center. */}
         <div className="classic-bar">
-          {/* Blue picks */}
           <div className="classic-picks blue">
-            {state.teams.blue.picks.map((slot, i) => {
-              const isActive = active.side === "blue" && active.phase === "pick" && openPickSlot(state.teams.blue, state.draft.step) === i;
-              return (
-                <div key={i} className={`classic-pick ${slot.icon ? "filled" : "empty"} ${isActive ? "active" : ""}`}>
-                  {slot.icon ? (
-                    <img className="classic-pick-art" src={slot.icon} alt="" />
-                  ) : (
-                    <div className="classic-pick-empty">
-                      <img className="classic-role-icon" src={roleIcons[i]} alt="" />
-                    </div>
-                  )}
-                  <span className="classic-pick-name">{slot.player || slot.name}</span>
-                  {isActive && slot.name && (
-                    <div className="classic-pick-stats">
-                      <strong className="classic-pct">59.6%</strong>
-                      <span className="classic-stat-label">Pick/Ban</span>
-                      <span className="classic-champ-name">{slot.name}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {blue.picks.map((slot, i) => (
+              <PickCard
+                key={i}
+                slot={slot}
+                index={i}
+                activeIndex={blueActive}
+                stat={championStat(state, slot.name)}
+              />
+            ))}
           </div>
 
-          {/* Center */}
           <div className="classic-center">
             {state.meta.centerBg && <img className="classic-center-bg" src={state.meta.centerBg} alt="" />}
             <div className="classic-center-pips">
@@ -84,46 +124,44 @@ export default function ClassicDraftOverlay() {
                 ))}
               </span>
             </div>
-            <div className="classic-center-logos">
-              <span className="classic-logo-slot">
-                {state.teams.blue.logo && <img src={state.teams.blue.logo} alt="" />}
-              </span>
-              <span className="classic-vs">VS</span>
-              <span className="classic-logo-slot">
-                {state.teams.red.logo && <img src={state.teams.red.logo} alt="" />}
-              </span>
+
+            <div className="classic-center-mid">
+              <div className="classic-center-logos">
+                <span className={`classic-logo-slot ${active.side === "blue" ? "active" : ""}`}>
+                  {blue.logo ? (
+                    <img src={blue.logo} alt="" />
+                  ) : (
+                    <span className="classic-logo-fallback">{blueTag.slice(0, 1).toUpperCase()}</span>
+                  )}
+                </span>
+                <span className="classic-vs">VS</span>
+                <span className={`classic-logo-slot ${active.side === "red" ? "active" : ""}`}>
+                  {red.logo ? (
+                    <img src={red.logo} alt="" />
+                  ) : (
+                    <span className="classic-logo-fallback">{redTag.slice(0, 1).toUpperCase()}</span>
+                  )}
+                </span>
+              </div>
+              <span className={`classic-turn ${active.side}`} aria-hidden="true" />
             </div>
-            <span className={`classic-arrow ${active.side}`}>{active.side === "blue" ? "◀" : "▶"}</span>
+
             <div className="classic-center-tags">
-              <span className="classic-tag blue">{state.teams.blue.name}</span>
-              <span className="classic-tag red">{state.teams.red.name}</span>
+              <span className="classic-tag blue">{blueTag}</span>
+              <span className="classic-tag red">{redTag}</span>
             </div>
           </div>
 
-          {/* Red picks */}
           <div className="classic-picks red">
-            {state.teams.red.picks.map((slot, i) => {
-              const isActive = active.side === "red" && active.phase === "pick" && openPickSlot(state.teams.red, state.draft.step) === i;
-              return (
-                <div key={i} className={`classic-pick ${slot.icon ? "filled" : "empty"} ${isActive ? "active" : ""}`}>
-                  {slot.icon ? (
-                    <img className="classic-pick-art" src={slot.icon} alt="" />
-                  ) : (
-                    <div className="classic-pick-empty">
-                      <img className="classic-role-icon" src={roleIcons[i]} alt="" />
-                    </div>
-                  )}
-                  <span className="classic-pick-name">{slot.player || slot.name}</span>
-                  {isActive && slot.name && (
-                    <div className="classic-pick-stats">
-                      <strong className="classic-pct">59.6%</strong>
-                      <span className="classic-stat-label">Pick/Ban</span>
-                      <span className="classic-champ-name">{slot.name}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {red.picks.map((slot, i) => (
+              <PickCard
+                key={i}
+                slot={slot}
+                index={i}
+                activeIndex={redActive}
+                stat={championStat(state, slot.name)}
+              />
+            ))}
           </div>
         </div>
       </div>

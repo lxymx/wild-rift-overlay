@@ -1,4 +1,5 @@
-/* Classic (Legacy) draft overlay */
+/* Classic (Legacy) draft overlay: broadcast lower third with ban strip,
+   5 player columns per side and a VS center panel. */
 
 body.overlay-view .classic-draft {
   background: transparent;
@@ -9,7 +10,7 @@ body.overlay-view .classic-draft {
   inset: 0;
   background: transparent;
   overflow: hidden;
-  font-family: "Compacta Std Bold", "Compacta", sans-serif;
+  font-family: "Compacta Std Bold", "Compacta", "Inter", system-ui, sans-serif;
 }
 
 .classic-canvas {
@@ -26,11 +27,14 @@ body.overlay-view .classic-draft {
   justify-content: flex-end;
 }
 
+/* ---------- Ban strip ---------- */
+
 .classic-ban-strip {
   display: flex;
   justify-content: space-between;
-  padding: 0 0 6px;
-  gap: 0;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 0 0 8px;
 }
 
 .classic-bans {
@@ -38,157 +42,269 @@ body.overlay-view .classic-draft {
   gap: 6px;
 }
 
-.classic-bans.blue {
-  justify-content: flex-start;
-}
-
-.classic-bans.red {
-  justify-content: flex-end;
-}
-
 .classic-ban {
-  width: 74px;
-  height: 74px;
-  background: #1a1a1e;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  width: 78px;
+  height: 78px;
   overflow: hidden;
+  background: linear-gradient(180deg, #a9adb4 0%, #858a92 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.classic-ban.filled {
+  background: #0a0c10;
 }
 
 .classic-ban img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
+}
+
+.classic-ban.filled::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.45) 100%);
+  pointer-events: none;
 }
 
 .classic-ban-slash {
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 40px;
-  font-weight: 300;
-  line-height: 1;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140%;
+  height: 3px;
+  background: rgba(36, 40, 48, 0.62);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
+/* ---------- Main bar ---------- */
+
 .classic-bar {
+  position: relative;
   display: flex;
   width: 1920px;
-  height: 260px;
-  background: #050507;
-  border-radius: 0;
+  height: 264px;
+  background: #040507;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .classic-picks {
   display: flex;
-  flex-direction: row;
-  gap: 0;
   flex: 1;
+  min-width: 0;
+  height: 100%;
 }
 
 .classic-pick {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   height: 100%;
-  background: #0e1014;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  background: linear-gradient(180deg, #11141b 0%, #080a0e 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  transition: flex-grow 0.25s ease;
 }
 
-.classic-pick.filled .classic-pick-art {
+.classic-picks.blue .classic-pick:last-child {
+  border-right: none;
+}
+
+.classic-picks.red .classic-pick {
+  border-right: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.classic-picks.red .classic-pick:first-child {
+  border-left: none;
+}
+
+.classic-pick.filled {
+  background: #06080c;
+}
+
+.classic-pick-art {
   position: absolute;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
+  opacity: 0.55;
+  filter: saturate(0.88) brightness(0.72);
+  transition: opacity 0.25s ease, filter 0.25s ease;
 }
 
-.classic-pick-empty {
+.classic-pick-shade {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 18px;
-  background: #0e1014;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(3, 5, 8, 0.8) 0%,
+    rgba(3, 5, 8, 0.28) 42%,
+    rgba(3, 5, 8, 0.28) 60%,
+    rgba(3, 5, 8, 0.9) 100%
+  );
+  pointer-events: none;
 }
 
+.classic-pick.active {
+  box-shadow: inset 0 0 0 2px #22d3ee;
+}
+
+.classic-pick.active .classic-pick-art {
+  opacity: 0.95;
+  filter: none;
+}
+
+.classic-pick.featured {
+  flex-grow: 1.55;
+}
+
+.classic-pick.featured .classic-pick-art {
+  opacity: 1;
+  filter: none;
+}
+
+.classic-pick.featured .classic-pick-shade {
+  background:
+    linear-gradient(90deg, rgba(3, 5, 8, 0.86) 0%, rgba(3, 5, 8, 0.42) 55%, rgba(3, 5, 8, 0.16) 100%),
+    linear-gradient(180deg, rgba(3, 5, 8, 0.5) 0%, rgba(3, 5, 8, 0.05) 42%, rgba(3, 5, 8, 0.85) 100%);
+}
+
+/* Cyan role icon at the top of every player column. */
 .classic-role-icon {
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
-  opacity: 0.85;
+  transform: translateX(-50%);
+  opacity: 0.95;
+  pointer-events: none;
+  filter: brightness(0) saturate(100%) invert(80%) sepia(55%) saturate(1900%) hue-rotate(128deg) brightness(98%)
+    contrast(96%) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+
+.classic-pick.empty .classic-role-icon {
+  top: 92px;
+  width: 46px;
+  height: 46px;
+  opacity: 0.8;
 }
 
 .classic-pick-name {
   position: relative;
-  z-index: 2;
-  padding: 8px 10px;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 15px;
-  font-weight: 600;
+  z-index: 4;
+  padding: 0 12px 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Compacta Std Bold", "Compacta", "Inter", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   color: #ffffff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-}
-
-.classic-pick.active {
-  box-shadow: inset 0 0 0 2px #0ac8b9;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
 .classic-pick-stats {
   position: absolute;
-  top: 12px;
-  right: 8px;
-  z-index: 3;
+  top: 16px;
+  left: 14px;
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  text-align: right;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: calc(100% - 42px);
 }
 
-.classic-pct {
-  font-family: "Compacta Std Bold", "Compacta", sans-serif;
-  font-size: 26px;
-  font-weight: 700;
-  color: #ffffff;
+.classic-stat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   line-height: 1;
 }
 
-.classic-stat-label {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+.classic-stat-block strong {
+  font-family: "Compacta Std Bold", "Compacta", "Inter", sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+}
+
+.classic-pick-stats .classic-stat-block:first-child strong {
+  font-size: 38px;
+}
+
+.classic-stat-block span {
+  font-family: "Inter", system-ui, sans-serif;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.8);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+}
+
+.classic-stat-wl {
+  font-family: "Compacta Std Bold", "Compacta", "Inter", sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e5e7eb;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
 }
 
 .classic-champ-name {
-  font-family: "Compacta Std Bold", "Compacta", sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
+  position: absolute;
+  right: 6px;
+  bottom: 12px;
+  z-index: 4;
   writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.06em;
+  font-family: "Compacta Std Bold", "Compacta", "Inter", sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin-top: 6px;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
 }
+
+/* ---------- VS center panel ---------- */
 
 .classic-center {
   position: relative;
+  flex: 0 0 360px;
   width: 360px;
   height: 100%;
-  background: #0a0c12;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
-  overflow: hidden;
+  padding: 14px 22px;
+  background: linear-gradient(180deg, #0a0c11 0%, #040508 100%);
   border-left: 1px solid rgba(255, 255, 255, 0.08);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -196,10 +312,12 @@ body.overlay-view .classic-draft {
 .classic-center-bg {
   position: absolute;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.55;
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .classic-center-pips {
@@ -208,7 +326,6 @@ body.overlay-view .classic-draft {
   display: flex;
   justify-content: space-between;
   width: 100%;
-  gap: 8px;
 }
 
 .classic-pip-group {
@@ -217,67 +334,93 @@ body.overlay-view .classic-draft {
 }
 
 .classic-pip {
-  width: 26px;
-  height: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  width: 25px;
+  height: 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
   background: transparent;
 }
 
 .classic-pip.blue.won {
-  background: #0ac8b9;
-  border-color: #0ac8b9;
+  background: #22d3ee;
+  border-color: #22d3ee;
 }
 
 .classic-pip.red.won {
-  background: #e06a63;
-  border-color: #e06a63;
+  background: #ef4444;
+  border-color: #ef4444;
 }
 
-.classic-center-logos {
+.classic-center-mid {
   position: relative;
   z-index: 2;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 8px;
 }
 
-.classic-logo-slot {
-  width: 64px;
-  height: 64px;
+.classic-center-logos {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 20px;
+}
+
+.classic-logo-slot {
+  width: 78px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+
+.classic-logo-slot.active {
+  opacity: 1;
 }
 
 .classic-logo-slot img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.8));
+}
+
+.classic-logo-fallback {
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 3px 8px rgba(0, 0, 0, 0.8);
 }
 
 .classic-vs {
-  font-family: "Compacta Std Bold", "Compacta", sans-serif;
-  font-size: 34px;
+  font-size: 30px;
   font-weight: 700;
+  letter-spacing: 0.04em;
   color: #ffffff;
-  letter-spacing: 0.06em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
 
-.classic-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 18px;
-  color: #0ac8b9;
-  z-index: 3;
+.classic-turn {
+  display: block;
+  width: 0;
+  height: 0;
 }
 
-.classic-arrow.blue {
-  left: 12px;
+.classic-turn.blue {
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+  border-right: 15px solid #22d3ee;
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.55));
 }
 
-.classic-arrow.red {
-  right: 12px;
+.classic-turn.red {
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+  border-left: 15px solid #22d3ee;
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.55));
 }
 
 .classic-center-tags {
@@ -285,17 +428,22 @@ body.overlay-view .classic-draft {
   z-index: 2;
   display: flex;
   justify-content: space-between;
+  align-items: flex-end;
   width: 100%;
-  gap: 8px;
 }
 
 .classic-tag {
-  font-family: "Compacta Std Bold", "Compacta", sans-serif;
-  font-size: 22px;
+  max-width: 47%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 44px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  line-height: 1;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #ffffff;
+  text-shadow: 0 3px 8px rgba(0, 0, 0, 0.85);
 }
 
 .classic-draft.is-hidden {
