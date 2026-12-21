@@ -14,7 +14,7 @@ const path = window.location.pathname.replace(/\/+$/, "");
 
 let view = <Hub />;
 if (path === "/overlay/draft") view = <DraftOverlay />;
-else if (path === "/overlay/game") view = <GameOverlay />;
+else if (path === "/overlay/game" || path === "/overlay/ingame") view = <GameOverlay />;
 else if (path === "/overlay/bracket") view = <BracketOverlay />;
 else if (path === "/overlay/postgame") view = <PostGameOverlay />;
 

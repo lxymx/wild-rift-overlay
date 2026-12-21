@@ -752,7 +752,7 @@ function OverlayLinks({ state, update }) {
   );
 }
 
-function DraftControl({ state, update }) {
+export function DraftControl({ state, update }) {
   const [seconds, setSeconds] = useState(() => String(Math.round((state.timer.baseMs || 30000) / 1000)));
   const step = state.draft.step;
   const locked = Boolean(state.isDraftLocked);
@@ -1581,7 +1581,7 @@ function pullPostgameFromMatch(s) {
   return out;
 }
 
-function PostGameEditor({ state, update }) {
+export function PostGameEditor({ state, update }) {
   const pg = state.postgame || {};
   const initedRef = useRef(false);
 
@@ -1794,7 +1794,7 @@ function PostGameEditor({ state, update }) {
   );
 }
 
-function GameControl({ state, update, onNextGame }) {
+export function GameControl({ state, update, onNextGame }) {
   const now = useNow(250);
   const ms = gameMs(state.clock, now);
   const running = Boolean(state.clock.startedAt);
