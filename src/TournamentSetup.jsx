@@ -119,36 +119,6 @@ export function DeleteTournamentModal({ name, onCancel, onConfirm }) {
   );
 }
 
-// Cards for saved tournaments. Click a card to open that tournament.
-export function PreviousTournaments({ items, onOpen }) {
-  return (
-    <div className="prev-list">
-      {items.map((item) => (
-        <button
-          type="button"
-          className="prev-card"
-          key={item.id}
-          onClick={() => onOpen(item.id)}
-          title={`Open ${item.name || "Unnamed tournament"}`}
-        >
-          <span className="prev-card-logo">
-            {item.logo ? (
-              <img src={item.logo} alt="" />
-            ) : (
-              <span className="prev-card-logo-empty">{(item.name || "?").slice(0, 1).toUpperCase()}</span>
-            )}
-          </span>
-          <strong className="prev-card-name">{item.name || "Unnamed tournament"}</strong>
-          <span className="prev-card-meta">
-            {item.teamCount} teams · {item.schedule.length} {item.schedule.length === 1 ? "match" : "matches"}
-          </span>
-          <span className="btn small prev-card-open">Open</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 const DRAFT_PATH = "/overlay/draft";
 const GAME_PATH = "/overlay/game";
 const BRACKET_PATH = "/overlay/bracket";
