@@ -63,7 +63,10 @@ export default function TestMode({ state, update }) {
             </button>
           ))}
         </div>
-        <button type="button" className="btn small ghost" onClick={resetTest}>Reset Test Data</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" className="btn small ghost" onClick={resetTest}>Reset Test Data</button>
+          <button type="button" className="btn small primary" onClick={() => { window.location.href = "/"; }}>Exit Test Mode</button>
+        </div>
       </div>
 
       {/* Active overlay actions */}
